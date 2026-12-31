@@ -258,7 +258,7 @@ private fun ControlButton(
     }
 }
 
-/** No media session at all: Deezer mark, "Not playing", one button that opens Deezer. */
+/** No media session at all: Deezer's icon and one button that opens Deezer. */
 @Composable
 private fun IdleLayout(colors: WidgetColors) {
     val context = LocalContext.current
@@ -274,15 +274,8 @@ private fun IdleLayout(colors: WidgetColors) {
             if (deezer != null) Image(ImageProvider(deezer.icon), deezer.label, GlanceModifier.size(48.dp))
         }
         Spacer(GlanceModifier.width(COVER_GAP))
-        Column(GlanceModifier.defaultWeight()) {
-            Text(
-                "Not playing",
-                style = TextStyle(color = colors.title, fontSize = TITLE_SP.sp, fontWeight = FontWeight.Medium),
-            )
-            if (openDeezer != null) {
-                Spacer(GlanceModifier.height(8.dp))
-                Button(text = "Open Deezer", onClick = openDeezer)
-            }
+        if (openDeezer != null) {
+            Button(text = "Open Deezer", onClick = openDeezer)
         }
     }
 }

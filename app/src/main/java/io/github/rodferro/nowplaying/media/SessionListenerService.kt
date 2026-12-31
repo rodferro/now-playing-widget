@@ -46,6 +46,7 @@ class SessionListenerService : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
+        logSessions("Session list changed", controllers.orEmpty())
         watch(controllers.orEmpty())
     }
 
@@ -56,7 +57,9 @@ class SessionListenerService : NotificationListenerService() {
         sessionManager = getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
         try {
             sessionManager.addOnActiveSessionsChangedListener(sessionsChanged, component, handler)
-            watch(sessionManager.getActiveSessions(component))
+            val sessions = sessionManager.getActiveSessions(component)
+            logSessions("Sessions at connect", sessions)
+            watch(sessions)
         } catch (e: SecurityException) {
             Log.w(TAG, "No notification access", e)
             NowPlayingRepository.update(NowPlaying.NoAccess)
@@ -106,12 +109,31 @@ class SessionListenerService : NotificationListenerService() {
             val callback = object : MediaController.Callback() {
                 override fun onMetadataChanged(metadata: MediaMetadata?) = refresh()
                 override fun onPlaybackStateChanged(state: PlaybackState?) = refresh()
-                override fun onSessionDestroyed() = refresh()
+                override fun onSessionDestroyed() = sessionDestroyed(controller)
             }
             controller.registerCallback(callback, handler)
             watched[controller] = callback
         }
         refresh(controllers)
+    }
+
+    /**
+     * The session can still be listed by getActiveSessions for a moment after it's destroyed, so
+     * drop it explicitly: otherwise the widget could keep the closed player's last track if the
+     * session-list change came late or not at all.
+     */
+    private fun sessionDestroyed(gone: MediaController) {
+        watched.remove(gone)?.let { gone.unregisterCallback(it) }
+        try {
+            val sessions = sessionManager.getActiveSessions(component)
+                .filter { it.sessionToken != gone.sessionToken }
+            logSessions("Session destroyed: ${gone.packageName}; remaining", sessions)
+            refresh(sessions)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Access revoked", e)
+            teardown()
+            NowPlayingRepository.update(NowPlaying.NoAccess)
+        }
     }
 
     private fun refresh() {
@@ -207,6 +229,25 @@ class SessionListenerService : NotificationListenerService() {
         if (longest <= maxPx) return this
         val scale = maxPx.toFloat() / longest
         return Bitmap.createScaledBitmap(this, (width * scale).toInt(), (height * scale).toInt(), true)
+    }
+
+    /** Debug: every session list change, with each package and its playback state. */
+    private fun logSessions(reason: String, sessions: List<MediaController>) {
+        val time = java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ROOT).format(java.util.Date())
+        val list = sessions.joinToString { "${it.packageName}=${stateName(it.playbackState?.state)}" }
+        Log.i(TAG, "$time $reason (${sessions.size}): ${list.ifEmpty { "none" }}")
+    }
+
+    private fun stateName(state: Int?): String = when (state) {
+        null -> "null"
+        PlaybackState.STATE_NONE -> "NONE"
+        PlaybackState.STATE_STOPPED -> "STOPPED"
+        PlaybackState.STATE_PAUSED -> "PAUSED"
+        PlaybackState.STATE_PLAYING -> "PLAYING"
+        PlaybackState.STATE_BUFFERING -> "BUFFERING"
+        PlaybackState.STATE_ERROR -> "ERROR"
+        PlaybackState.STATE_CONNECTING -> "CONNECTING"
+        else -> "STATE_$state"
     }
 
     /** One line per player, track or state change. Filter with: adb logcat -s NowPlaying */
