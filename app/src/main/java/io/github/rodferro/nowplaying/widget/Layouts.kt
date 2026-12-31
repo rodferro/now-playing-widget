@@ -7,6 +7,7 @@ import android.util.TypedValue
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -57,17 +58,15 @@ import io.github.rodferro.nowplaying.colors.blend
 import io.github.rodferro.nowplaying.media.DEEZER_PACKAGE
 import io.github.rodferro.nowplaying.media.NowPlaying
 import io.github.rodferro.nowplaying.media.PlayState
+import io.github.rodferro.nowplaying.settings.CardInset
+import io.github.rodferro.nowplaying.settings.CardInsetSettings
 import io.github.rodferro.nowplaying.setup.SetupActivity
 
 /**
- * Transparent space around the card so its edges line up with stock One UI widgets.
- * Tuned on the S25+ against the calendar and weather widgets: 14dp puts the side edges on
- * theirs; 27dp makes the card as tall as their 2-row cards (482px) with the same gap between
- * rows as between columns. One UI then scales the whole widget by hsResizeRatio (0.833).
+ * Transparent space around the card so its edges line up with stock One UI widgets. Per device,
+ * from [CardInsetSettings] (defaults and ranges there); provided by [NowPlayingWidget].
  */
-private val CARD_INSET = Inset(horizontal = 14.dp, vertical = 27.dp)
-
-private data class Inset(val horizontal: Dp, val vertical: Dp)
+val LocalCardInset = staticCompositionLocalOf { CardInset.Default }
 
 private val CARD_PADDING = 16.dp
 private val MIN_COVER = 96.dp
@@ -93,7 +92,7 @@ fun NowPlayingContent(np: NowPlaying) {
     // Outer box: transparent inset. Inner box: the card.
     Box(
         GlanceModifier.fillMaxSize()
-            .padding(horizontal = CARD_INSET.horizontal, vertical = CARD_INSET.vertical),
+            .padding(horizontal = LocalCardInset.current.h.dp, vertical = LocalCardInset.current.v.dp),
     ) {
         Box(
             modifier = GlanceModifier
@@ -118,7 +117,7 @@ fun NowPlayingContent(np: NowPlaying) {
 }
 
 @Composable
-private fun contentWidth(): Dp = LocalSize.current.width - CARD_INSET.horizontal * 2 - CARD_PADDING * 2
+private fun contentWidth(): Dp = LocalSize.current.width - LocalCardInset.current.h.dp * 2 - CARD_PADDING * 2
 
 /**
  * Cover side = min(content height, 50% of content width, content width - 150dp), at least 96dp.
@@ -127,7 +126,7 @@ private fun contentWidth(): Dp = LocalSize.current.width - CARD_INSET.horizontal
 @Composable
 private fun coverSide(): Dp {
     val contentWidth = contentWidth()
-    val contentHeight = LocalSize.current.height - CARD_INSET.vertical * 2 - CARD_PADDING * 2
+    val contentHeight = LocalSize.current.height - LocalCardInset.current.v.dp * 2 - CARD_PADDING * 2
     return minOf(contentHeight, contentWidth * MAX_COVER_WIDTH_FRACTION, contentWidth - MIN_TEXT_COLUMN)
         .coerceAtLeast(MIN_COVER)
 }

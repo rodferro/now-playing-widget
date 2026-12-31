@@ -45,6 +45,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.glance.appwidget)
     implementation(libs.androidx.palette)
+    implementation(libs.androidx.datastore.preferences)
 
     testImplementation(libs.junit)
 }

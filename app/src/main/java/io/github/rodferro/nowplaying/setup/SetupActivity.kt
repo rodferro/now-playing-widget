@@ -25,7 +25,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.Slider
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import io.github.rodferro.nowplaying.settings.CardInset
+import io.github.rodferro.nowplaying.settings.CardInsetSettings
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -109,10 +119,61 @@ private fun SetupScreen(hasAccess: Boolean, nowPlaying: NowPlaying, onOpenSettin
                 }
             }
 
+            InsetCard()
+
             DebugCard(nowPlaying)
         }
     }
 }
+
+/**
+ * Per-device card inset, so the card's edges can be lined up with the stock widgets beside it.
+ * Writes are debounced (~100 ms) so dragging doesn't redraw the widget on every step.
+ */
+@Composable
+private fun InsetCard() {
+    val context = LocalContext.current
+    val stored by remember { CardInsetSettings.flow(context) }.collectAsStateWithLifecycle(null)
+    var edited by remember { mutableStateOf<CardInset?>(null) }
+    val shown = edited ?: stored ?: return
+
+    LaunchedEffect(edited) {
+        val value = edited ?: return@LaunchedEffect
+        delay(INSET_DEBOUNCE_MS)
+        if (value != stored) CardInsetSettings.set(context, value)
+    }
+
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Widget inset", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Space around the card, to line its edges up with the widgets next to it.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            InsetSlider("Left and right", shown.h, CardInsetSettings.H_RANGE) { edited = shown.copy(h = it) }
+            InsetSlider("Top and bottom", shown.v, CardInsetSettings.V_RANGE) { edited = shown.copy(v = it) }
+            TextButton(
+                onClick = { edited = CardInset.Default },
+                enabled = shown != CardInset.Default,
+            ) { Text("Reset to ${CardInset.Default.h} × ${CardInset.Default.v} dp") }
+        }
+    }
+}
+
+@Composable
+private fun InsetSlider(label: String, value: Int, range: IntRange, onChange: (Int) -> Unit) {
+    Text("$label: $value dp", style = MaterialTheme.typography.bodyMedium)
+    Slider(
+        value = value.toFloat(),
+        onValueChange = { onChange(it.roundToInt()) },
+        valueRange = range.first.toFloat()..range.last.toFloat(),
+        steps = range.last - range.first - 1,
+        modifier = Modifier.semantics { contentDescription = "$label inset" },
+    )
+}
+
+private const val INSET_DEBOUNCE_MS = 100L
 
 /** M1 debug output: the live NowPlaying. */
 @Composable
