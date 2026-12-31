@@ -129,8 +129,14 @@ class SessionListenerService : NotificationListenerService() {
             controllers,
             packageOf = { it.packageName },
             isPlaying = { mapPlayState(it.playbackState?.state) == PlayState.PLAYING },
+            shownPackage = NowPlayingRepository.state.value.packageName,
+            isStopped = MediaController::isStopped,
         )
         if (chosen == null) {
+            if (lastLoggedKey != IDLE_KEY) {
+                lastLoggedKey = IDLE_KEY
+                Log.i(TAG, "Now showing Idle (${controllers.size} sessions, none playing or paused)")
+            }
             NowPlayingRepository.update(NowPlaying.Idle)
             return
         }
@@ -203,10 +209,10 @@ class SessionListenerService : NotificationListenerService() {
         return Bitmap.createScaledBitmap(this, (width * scale).toInt(), (height * scale).toInt(), true)
     }
 
-    /** One line per track change. Filter with: adb logcat -s NowPlaying */
+    /** One line per player, track or state change. Filter with: adb logcat -s NowPlaying */
     private fun logTrack(c: MediaController) {
         val title = c.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
-        val key = "${c.packageName}|$title"
+        val key = "${c.packageName}|$title|${c.playbackState?.state}"
         if (key == lastLoggedKey) return
         lastLoggedKey = key
         Log.i(TAG, "Now showing package=${c.packageName} title=$title state=${c.playbackState?.state} " +
@@ -217,6 +223,7 @@ class SessionListenerService : NotificationListenerService() {
         private const val TAG = "NowPlaying"
         private const val MAX_ART_PX = 512
         private const val REBIND_GRACE_MS = 1_000L
+        private const val IDLE_KEY = "idle"
 
         /** Shared across service instances: a rebind creates a new one. */
         @Volatile var connected = false
