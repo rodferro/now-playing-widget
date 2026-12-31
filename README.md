@@ -11,7 +11,8 @@ It reads playback through Android's media session APIs, so it needs no account, 
 - **Picks the right player:** Deezer first. If Deezer isn't playing, the widget shows any other app that is. When everything pauses, it stays on the last player you used.
 - **Colors from the cover:** the card takes the cover's dominant color, darkened so the text stays readable, plus a matching accent for the play button and progress bar.
 - **App icon:** the playing app's icon sits in the top-right corner, and a tap on the cover or title opens that app.
-- **Fits in with One UI:** a 4x2 widget inset so its edges line up with Samsung's own widgets. The inset is set per phone, with sliders on the setup screen (defaults 14 × 27 dp, tuned on the S25+).
+- **When nothing plays:** just Deezer's icon in the middle of the card; a tap opens Deezer.
+- **Fits in with One UI:** a 4x2 widget whose card lines up with Samsung's own widgets. The inset is adjustable per phone on the setup screen.
 - **Remembers the last track:** after a restart, the widget keeps showing it instead of going blank.
 - **Accessible:** TalkBack labels on every control.
 
@@ -29,6 +30,7 @@ Tested on a Galaxy S25+ and a Galaxy S25 with One UI 9.0.
    - If the toggle is greyed out, the APK was sideloaded. Go to **Settings → Apps → Now Playing → ⋮ → Allow restricted settings**, then try again.
 3. Long-press the Home screen, tap **Widgets**, and add the **Now Playing** widget.
 4. Play something in Deezer.
+5. If the card's edges don't line up with your other widgets, adjust the inset sliders on the Now Playing setup screen.
 
 ## Building
 
@@ -77,7 +79,7 @@ Deezer / other player ──MediaSession──▶ NotificationListenerService
 | M1 | Session watcher and setup screen | Done |
 | M2 | 4x2 widget with controls | Done |
 | M3 | Album line, progress bar, app icon, cover colors, insets | Done |
-| M4 | Polish: rebind on disconnect, launcher icon, widget preview | Done |
+| M4 | Polish: rebind on disconnect, launcher icon, widget preview | In progress |
 
 **Known issue:** sometimes, after closing the playing app, the widget keeps its last track. It's being investigated.
 
@@ -86,3 +88,7 @@ Deezer / other player ──MediaSession──▶ NotificationListenerService
 - **No like button:** Deezer's media session doesn't expose a usable like action.
 - **Static progress bar:** it updates when playback changes, not every second.
 - **Inset set by hand:** the card's edges don't line up with the neighboring widgets by themselves. On a new phone or after a grid or zoom change, adjust the inset sliders. Calibrated values: S25+ 14 × 27 dp, S25 8 × 19 dp.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
