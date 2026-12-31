@@ -8,7 +8,10 @@ composeBom = "2025.08.00"
 coroutines = "1.10.2"
 glance = "1.1.1"
 palette = "1.0.0"
-datastore = "1.1.1"
+# Pinned to the DataStore Glance 1.1.1 is built against: with 1.1.x, Glance's widget
+# composition hung and the widget stopped redrawing.
+# TODO: revisit this pin when upgrading Glance (check which DataStore the new Glance uses).
+datastore = "1.0.0"
 junit = "4.13.2"
 
 [libraries]
