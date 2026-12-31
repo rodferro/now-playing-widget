@@ -61,7 +61,7 @@ class SessionListenerService : NotificationListenerService() {
             logSessions("Sessions at connect", sessions)
             watch(sessions)
         } catch (e: SecurityException) {
-            Log.w(TAG, "No notification access", e)
+            Log.w(TAG, "No notification access: ${e.message}")
             NowPlayingRepository.update(NowPlaying.NoAccess)
         }
     }
@@ -79,7 +79,7 @@ class SessionListenerService : NotificationListenerService() {
                 Log.i(TAG, "Still disconnected after rebind request: showing No access")
                 NowPlayingRepository.update(NowPlaying.NoAccess)
                 // A slow or dropped rebind with access still on: keep asking for a while.
-                retryRebind(app, 0)
+                startRetries(app)
             }
         }, REBIND_GRACE_MS)
         super.onListenerDisconnected()
@@ -133,7 +133,7 @@ class SessionListenerService : NotificationListenerService() {
             logSessions("Session destroyed: ${gone.packageName}; remaining", sessions)
             refresh(sessions)
         } catch (e: SecurityException) {
-            Log.w(TAG, "Access revoked", e)
+            Log.w(TAG, "Access revoked: ${e.message}")
             teardown()
             NowPlayingRepository.update(NowPlaying.NoAccess)
         }
@@ -143,7 +143,7 @@ class SessionListenerService : NotificationListenerService() {
         try {
             refresh(sessionManager.getActiveSessions(component))
         } catch (e: SecurityException) {
-            Log.w(TAG, "Access revoked", e)
+            Log.w(TAG, "Access revoked: ${e.message}")
             teardown()
             NowPlayingRepository.update(NowPlaying.NoAccess)
         }
@@ -269,9 +269,8 @@ class SessionListenerService : NotificationListenerService() {
         private const val REBIND_GRACE_MS = 1_000L
         private const val IDLE_KEY = "idle"
 
-        /** Delays between rebind retries while the system still reports access. */
-        private val RETRY_DELAYS_MS = longArrayOf(5_000, 15_000, 60_000, 300_000)
         private val mainHandler = Handler(Looper.getMainLooper())
+        private var retry: RebindRetry? = null
 
         /** Shared across service instances: a rebind creates a new one. */
         @Volatile var connected = false
@@ -287,14 +286,17 @@ class SessionListenerService : NotificationListenerService() {
             NotificationListenerService.requestRebind(ComponentName(context, SessionListenerService::class.java))
         }
 
-        private fun retryRebind(context: Context, attempt: Int) {
-            if (attempt >= RETRY_DELAYS_MS.size) return
-            mainHandler.postDelayed({
-                if (connected || !hasNotificationAccess(context)) return@postDelayed
-                Log.i(TAG, "Rebind retry ${attempt + 1}")
-                NotificationListenerService.requestRebind(ComponentName(context, SessionListenerService::class.java))
-                retryRebind(context, attempt + 1)
-            }, RETRY_DELAYS_MS[attempt])
+        private fun startRetries(context: Context) {
+            val r = retry ?: RebindRetry(
+                schedule = { delay, block -> mainHandler.postDelayed(block, delay) },
+                shouldRetry = { !connected && hasNotificationAccess(context) },
+                rebind = { attempt ->
+                    Log.i(TAG, "Rebind retry $attempt")
+                    NotificationListenerService.requestRebind(
+                        ComponentName(context, SessionListenerService::class.java))
+                },
+            ).also { retry = it }
+            r.start()
         }
     }
 }
