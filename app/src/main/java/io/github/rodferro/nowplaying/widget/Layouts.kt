@@ -12,7 +12,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
-import androidx.glance.Button
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
@@ -83,6 +82,7 @@ private val TITLE_ICON_ROOM = APP_ICON + 8.dp
 private val PLAY_SIZE = 48.dp
 private val PROGRESS_HEIGHT = 4.dp
 private val PROGRESS_GAP = 8.dp
+private val IDLE_APP_ICON = 64.dp
 
 @Composable
 fun NowPlayingContent(np: NowPlaying) {
@@ -103,7 +103,7 @@ fun NowPlayingContent(np: NowPlaying) {
         ) {
             when (np.status) {
                 NowPlaying.Status.ACTIVE -> ActiveLayout(np, colors)
-                NowPlaying.Status.IDLE -> IdleLayout(colors)
+                NowPlaying.Status.IDLE -> IdleLayout()
                 NowPlaying.Status.NO_ACCESS -> NoAccessLayout(colors)
             }
         }
@@ -290,24 +290,19 @@ private fun ControlButton(
     }
 }
 
-/** No media session at all: Deezer's icon and one button that opens Deezer. */
+/** No media session: Deezer's icon, centred; the whole card opens Deezer. */
 @Composable
-private fun IdleLayout(colors: WidgetColors) {
+private fun IdleLayout() {
     val context = LocalContext.current
     val openDeezer = openAppAction(context, DEEZER_PACKAGE)
     val deezer = AppIcons.get(context, DEEZER_PACKAGE)
-    val side = coverSide()
-
-    Row(GlanceModifier.fillMaxWidth().height(side), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            GlanceModifier.size(side).cornerRadius(COVER_RADIUS).background(colors.placeholder),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (deezer != null) Image(ImageProvider(deezer.icon), deezer.label, GlanceModifier.size(48.dp))
-        }
-        Spacer(GlanceModifier.width(COVER_GAP))
-        if (openDeezer != null) {
-            Button(text = "Open Deezer", onClick = openDeezer)
+    var modifier = GlanceModifier.fillMaxSize()
+    if (openDeezer != null) {
+        modifier = modifier.clickable(openDeezer).semantics { contentDescription = "Open ${deezer?.label ?: "Deezer"}" }
+    }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        if (deezer != null) {
+            Image(ImageProvider(deezer.icon), contentDescription = null, modifier = GlanceModifier.size(IDLE_APP_ICON))
         }
     }
 }
