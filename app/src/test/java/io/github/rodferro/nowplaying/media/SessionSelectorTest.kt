@@ -11,8 +11,15 @@ class SessionSelectorTest {
 
     @Test fun `no sessions is idle`() = assertNull(pick())
 
-    @Test fun `deezer wins even when paused and another player is playing`() =
-        assertEquals(S(DEEZER_PACKAGE, false), pick(S("com.spotify.music", true), S(DEEZER_PACKAGE, false)))
+    @Test fun `playing deezer wins over another playing player`() =
+        assertEquals(S(DEEZER_PACKAGE, true), pick(S("com.audible.application", true), S(DEEZER_PACKAGE, true)))
+
+    // The bug: Deezer pauses when Audible starts, and the widget kept showing Deezer.
+    @Test fun `a playing player wins over paused deezer`() =
+        assertEquals(S("com.audible.application", true), pick(S(DEEZER_PACKAGE, false), S("com.audible.application", true)))
+
+    @Test fun `paused deezer wins when nothing is playing`() =
+        assertEquals(S(DEEZER_PACKAGE, false), pick(S("com.audible.application", false), S(DEEZER_PACKAGE, false)))
 
     @Test fun `without deezer a playing session beats a paused one`() =
         assertEquals(S("b", true), pick(S("a", false), S("b", true)))
