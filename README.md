@@ -11,7 +11,7 @@ It reads playback through Android's media session APIs, so it needs no account, 
 - **Picks the right player:** Deezer first. If Deezer isn't playing, the widget shows any other app that is. When everything pauses, it stays on the last player you used.
 - **Colors from the cover:** the card takes the cover's dominant color, darkened so the text stays readable, plus a matching accent for the play button and progress bar.
 - **App icon:** the playing app's icon sits in the top-right corner, and a tap on the cover or title opens that app.
-- **Fits in with One UI:** a 4x2 widget inset so its edges line up with Samsung's own widgets.
+- **Fits in with One UI:** a 4x2 widget inset so its edges line up with Samsung's own widgets. The inset is set per phone, with sliders on the setup screen (defaults 14 × 27 dp, tuned on the S25+).
 - **Remembers the last track:** after a restart, the widget keeps showing it instead of going blank.
 - **Accessible:** TalkBack labels on every control.
 
@@ -42,6 +42,13 @@ The project uses Kotlin, Jetpack Glance and Gradle (Kotlin DSL).
 
 Or open the project in Android Studio and run the `app` configuration.
 
+Debug builds also accept the card inset over adb, which helps when lining the card up with screenshots. Values are in dp, clamped to the slider ranges. Leave out the extras to read the current values.
+
+```sh
+adb shell am broadcast -a io.github.rodferro.nowplaying.SET_INSET \
+    -p io.github.rodferro.nowplaying --ei h 8 --ei v 19
+```
+
 ## How it works
 
 ```
@@ -59,7 +66,8 @@ Deezer / other player ──MediaSession──▶ NotificationListenerService
 
 - **`media/`**: `SessionListenerService` holds the media sessions. `SessionSelector` picks which session to show, and `NowPlaying` is the state model.
 - **`widget/`**: the Glance widget, its receiver, the control actions and the layout.
-- **`setup/`**: the screen that requests Notification access and shows its status.
+- **`setup/`**: the screen that requests Notification access and shows its status, plus the inset sliders.
+- **`settings/`**: `CardInsetSettings` stores the per-phone card inset.
 - **`colors/`**: `CardColors` derives the card, accent and text colors from the cover.
 
 ## Status
@@ -77,4 +85,4 @@ Deezer / other player ──MediaSession──▶ NotificationListenerService
 
 - **No like button:** Deezer's media session doesn't expose a usable like action.
 - **Static progress bar:** it updates when playback changes, not every second.
-- **Inset tuned for the S25+:** on phones with other screen zoom settings, the card can sit slightly inside the neighboring widgets.
+- **Inset set by hand:** the card's edges don't line up with the neighboring widgets by themselves. On a new phone or after a grid or zoom change, adjust the inset sliders. Calibrated values: S25+ 14 × 27 dp, S25 8 × 19 dp.
