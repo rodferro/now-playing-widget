@@ -11,7 +11,17 @@ import android.os.Handler
 import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.util.Log
+import androidx.palette.graphics.Palette
 import io.github.rodferro.nowplaying.NowPlayingRepository
+import io.github.rodferro.nowplaying.colors.CardColors
+import io.github.rodferro.nowplaying.colors.Swatches
+import io.github.rodferro.nowplaying.colors.cardColorsFrom
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The app's long-lived anchor. Notification access lets it read every active media session;
@@ -31,6 +41,9 @@ class SessionListenerService : NotificationListenerService() {
     /** Last cover from metadata and its downscaled copy, so the art keeps its identity between updates. */
     private var artSource: Bitmap? = null
     private var artScaled: Bitmap? = null
+    /** Colours for [artScaled]; until a new cover's are ready, the previous track's stay. */
+    private var artColors: CardColors? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
         watch(controllers.orEmpty())
@@ -67,6 +80,7 @@ class SessionListenerService : NotificationListenerService() {
     }
 
     override fun onDestroy() {
+        scope.cancel()
         teardown()
         super.onDestroy()
     }
@@ -141,6 +155,7 @@ class SessionListenerService : NotificationListenerService() {
             positionUpdatedAt = ps?.lastPositionUpdateTime ?: 0,
             durationMs = md?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0,
             actions = ps?.actions ?: 0,
+            colors = artColors,
         )
     }
 
@@ -150,9 +165,35 @@ class SessionListenerService : NotificationListenerService() {
             ?: getBitmap(MediaMetadata.METADATA_KEY_ART)
         if (source !== artSource) {
             artSource = source
-            artScaled = source?.downscaled(MAX_ART_PX)
+            val scaled = source?.downscaled(MAX_ART_PX)
+            artScaled = scaled
+            if (scaled == null) artColors = null else computeColors(scaled)
         }
         return artScaled
+    }
+
+    /** Once per cover, off the main thread; republishes when done if the cover is still current. */
+    private fun computeColors(art: Bitmap) {
+        scope.launch {
+            val colors = withContext(Dispatchers.Default) {
+                val p = Palette.from(art).maximumColorCount(16).generate()
+                cardColorsFrom(
+                    Swatches(
+                        vibrant = p.vibrantSwatch?.rgb,
+                        lightVibrant = p.lightVibrantSwatch?.rgb,
+                        darkVibrant = p.darkVibrantSwatch?.rgb,
+                        muted = p.mutedSwatch?.rgb,
+                        lightMuted = p.lightMutedSwatch?.rgb,
+                        darkMuted = p.darkMutedSwatch?.rgb,
+                        dominant = p.dominantSwatch?.rgb,
+                    )
+                )
+            }
+            if (artScaled === art) {
+                artColors = colors
+                refresh()
+            }
+        }
     }
 
     private fun Bitmap.downscaled(maxPx: Int): Bitmap {

@@ -44,6 +44,7 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.glance.appwidget)
+    implementation(libs.androidx.palette)
 
     testImplementation(libs.junit)
 }

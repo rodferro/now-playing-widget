@@ -2,7 +2,9 @@ package io.github.rodferro.nowplaying.widget
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -15,9 +17,11 @@ import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
+import androidx.glance.Visibility
 import androidx.glance.action.Action
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
@@ -40,137 +44,202 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
+import androidx.glance.visibility
 import io.github.rodferro.nowplaying.R
+import io.github.rodferro.nowplaying.colors.CardColors
+import io.github.rodferro.nowplaying.colors.WHITE
+import io.github.rodferro.nowplaying.colors.blend
 import io.github.rodferro.nowplaying.media.DEEZER_PACKAGE
 import io.github.rodferro.nowplaying.media.NowPlaying
 import io.github.rodferro.nowplaying.media.PlayState
 import io.github.rodferro.nowplaying.setup.SetupActivity
 
-private val PADDING = 7.dp
-private val MIN_COVER = 96.dp
-private val COVER_RADIUS = 12.dp
-
 /**
- * Cover side: as tall as the widget allows, at least 96dp, at most 42% of the width so the
- * text keeps room. The text column takes the same height, so title and controls line up with it.
+ * Transparent space around the card so its edges line up with stock One UI widgets.
+ * Tuned on the S25+ against the calendar and weather widgets: 14dp puts the side edges on
+ * theirs; 27dp makes the card as tall as their 2-row cards (482px) with the same gap between
+ * rows as between columns. One UI then scales the whole widget by hsResizeRatio (0.833).
  */
-@Composable
-private fun coverSide(): Dp {
-    val size = LocalSize.current
-    return (size.height - PADDING * 2)
-        .coerceAtMost(size.width * 0.42f)
-        .coerceAtLeast(MIN_COVER)
-}
+private val CARD_INSET = Inset(horizontal = 14.dp, vertical = 27.dp)
+
+private data class Inset(val horizontal: Dp, val vertical: Dp)
+
+private val CARD_PADDING = 16.dp
+private val MIN_COVER = 96.dp
+private const val MAX_COVER_WIDTH_FRACTION = 0.5f
+/** The text column (title + 24dp app icon) never gets narrower than this. */
+private val MIN_TEXT_COLUMN = 150.dp
+private val COVER_RADIUS = 12.dp
+private val COVER_GAP = 12.dp
+private val APP_ICON = 24.dp
+/** End padding the title keeps so it never runs under the app icon. */
+private val TITLE_ICON_ROOM = APP_ICON + 8.dp
+private val PLAY_SIZE = 48.dp
+private val PROGRESS_HEIGHT = 4.dp
+private val PROGRESS_GAP = 8.dp
 
 @Composable
 fun NowPlayingContent(np: NowPlaying) {
+    val colors = widgetColors(if (np.status == NowPlaying.Status.ACTIVE) np.colors else null)
+    // Outer box: transparent inset. Inner box: the card.
     Box(
-        modifier = GlanceModifier
-            .fillMaxSize()
-            .appWidgetBackground()
-            .background(GlanceTheme.colors.widgetBackground)
-            .cornerRadius(android.R.dimen.system_app_widget_background_radius)
-            .padding(PADDING),
-        contentAlignment = Alignment.CenterStart,
+        GlanceModifier.fillMaxSize()
+            .padding(horizontal = CARD_INSET.horizontal, vertical = CARD_INSET.vertical),
     ) {
-        when (np.status) {
-            NowPlaying.Status.ACTIVE -> ActiveLayout(np)
-            NowPlaying.Status.IDLE -> IdleLayout()
-            NowPlaying.Status.NO_ACCESS -> NoAccessLayout()
+        Box(
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .appWidgetBackground()
+                .background(colors.background)
+                .cornerRadius(android.R.dimen.system_app_widget_background_radius)
+                .padding(CARD_PADDING),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            when (np.status) {
+                NowPlaying.Status.ACTIVE -> ActiveLayout(np, colors)
+                NowPlaying.Status.IDLE -> IdleLayout(colors)
+                NowPlaying.Status.NO_ACCESS -> NoAccessLayout(colors)
+            }
         }
     }
 }
 
-/** Playing, paused or buffering: cover at the start, text beside it, controls under the text. */
 @Composable
-private fun ActiveLayout(np: NowPlaying) {
+private fun contentWidth(): Dp = LocalSize.current.width - CARD_INSET.horizontal * 2 - CARD_PADDING * 2
+
+/**
+ * Cover side = min(content height, 50% of content width, content width - 150dp), at least 96dp.
+ * Fills the card's height on the S25+; may land a bit short on narrower widgets.
+ */
+@Composable
+private fun coverSide(): Dp {
+    val contentWidth = contentWidth()
+    val contentHeight = LocalSize.current.height - CARD_INSET.vertical * 2 - CARD_PADDING * 2
+    return minOf(contentHeight, contentWidth * MAX_COVER_WIDTH_FRACTION, contentWidth - MIN_TEXT_COLUMN)
+        .coerceAtLeast(MIN_COVER)
+}
+
+/**
+ * Playing, paused or buffering. Cover at the start; beside it title (with the app icon at its
+ * end), artist, album, then progress and controls. Title top = cover top, controls bottom =
+ * cover bottom.
+ */
+@Composable
+private fun ActiveLayout(np: NowPlaying, colors: WidgetColors) {
     val context = LocalContext.current
     val open = np.packageName?.let { openAppAction(context, it) }
     val side = coverSide()
+    val plan = planText(
+        availableDp = (side - PLAY_SIZE - PROGRESS_HEIGHT - PROGRESS_GAP * 2).value,
+        sizes = TextSizes.forFontScale(context.resources.configuration.fontScale),
+        title = np.title.orEmpty(),
+        titleWidthDp = (contentWidth() - side - COVER_GAP - TITLE_ICON_ROOM).value,
+    )
 
-    // Cover top = title top, cover bottom = controls bottom; the row is centred in the widget.
     Row(GlanceModifier.fillMaxWidth().height(side), verticalAlignment = Alignment.Top) {
-        Cover(np, side, GlanceModifier.clickableIf(open))
-        Spacer(GlanceModifier.width(12.dp))
+        Cover(np, side, colors, GlanceModifier.clickableIf(open))
+        Spacer(GlanceModifier.width(COVER_GAP))
         Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
-            Column(GlanceModifier.fillMaxWidth().defaultWeight().clickableIf(open)) {
-                Text(
-                    text = np.title.orEmpty(),
-                    maxLines = 2,
-                    style = TextStyle(
-                        color = GlanceTheme.colors.onSurface,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                )
-                Text(
-                    text = np.artist.orEmpty(),
-                    maxLines = 1,
-                    style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 15.sp),
-                )
-            }
-            Controls(np)
+            TrackText(np, plan, colors, GlanceModifier.fillMaxWidth().defaultWeight().clickableIf(open))
+            Spacer(GlanceModifier.height(PROGRESS_GAP))
+            Progress(np, colors)
+            Spacer(GlanceModifier.height(PROGRESS_GAP))
+            Controls(np, colors)
         }
     }
 }
 
 @Composable
-private fun Cover(np: NowPlaying, side: Dp, modifier: GlanceModifier) {
-    val base = modifier.size(side).cornerRadius(COVER_RADIUS)
-    val art = np.art
-    if (art != null) {
-        Image(
-            provider = ImageProvider(art),
-            contentDescription = "Cover art",
-            contentScale = ContentScale.Crop,
-            modifier = base,
-        )
-    } else {
-        Box(base.background(GlanceTheme.colors.secondaryContainer)) {}
+private fun TrackText(np: NowPlaying, plan: TextPlan, colors: WidgetColors, modifier: GlanceModifier) {
+    val context = LocalContext.current
+    val icon = np.packageName?.let { AppIcons.get(context, it) }
+    Column(modifier) {
+        // Title and app icon share the first line; the title keeps room so it never runs under it.
+        Box(GlanceModifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
+            Text(
+                text = np.title.orEmpty(),
+                maxLines = plan.titleLines,
+                modifier = GlanceModifier.fillMaxWidth().padding(end = if (icon != null) TITLE_ICON_ROOM else 0.dp),
+                style = TextStyle(color = colors.title, fontSize = TITLE_SP.sp, fontWeight = FontWeight.Medium),
+            )
+            if (icon != null) {
+                Image(ImageProvider(icon), contentDescription = null, modifier = GlanceModifier.size(APP_ICON))
+            }
+        }
+        if (plan.showArtist && !np.artist.isNullOrEmpty()) {
+            Text(np.artist, maxLines = 1, style = TextStyle(color = colors.artist, fontSize = ARTIST_SP.sp))
+        }
+        if (plan.showAlbum && !np.album.isNullOrEmpty()) {
+            Text(np.album, maxLines = 1, style = TextStyle(color = colors.album, fontSize = ALBUM_SP.sp))
+        }
     }
 }
 
 @Composable
-private fun Controls(np: NowPlaying) {
+private fun Cover(np: NowPlaying, side: Dp, colors: WidgetColors, modifier: GlanceModifier) {
+    val base = modifier.size(side).cornerRadius(COVER_RADIUS)
+    val art = np.art
+    if (art != null) {
+        Image(ImageProvider(art), "Cover art", contentScale = ContentScale.Crop, modifier = base)
+    } else {
+        Box(base.background(colors.placeholder)) {}
+    }
+}
+
+/**
+ * Thin rounded bar as wide as the text column. It doesn't tick: it moves on each playback
+ * state change. Invisible (space kept) when the player reports no duration.
+ */
+@Composable
+private fun Progress(np: NowPlaying, colors: WidgetColors) {
+    val progress = if (np.durationMs > 0) (np.positionMs.toFloat() / np.durationMs).coerceIn(0f, 1f) else 0f
+    var modifier = GlanceModifier.fillMaxWidth().height(PROGRESS_HEIGHT).cornerRadius(PROGRESS_HEIGHT / 2)
+    if (np.durationMs <= 0) modifier = modifier.visibility(Visibility.Invisible)
+    LinearProgressIndicator(progress, modifier, color = colors.progress, backgroundColor = colors.progressTrack)
+}
+
+@Composable
+private fun Controls(np: NowPlaying, colors: WidgetColors) {
     val playing = np.playState == PlayState.PLAYING
     Row(
         modifier = GlanceModifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ControlButton(R.drawable.ic_skip_previous, "Previous", np.canPrevious, actionRunCallback<PreviousAction>())
+        ControlButton(R.drawable.ic_skip_previous, "Previous", np.canPrevious, actionRunCallback<PreviousAction>(), colors)
         Spacer(GlanceModifier.width(12.dp))
         ControlButton(
             icon = if (playing) R.drawable.ic_pause else R.drawable.ic_play,
             description = if (playing) "Pause" else "Play",
             enabled = np.canPlayPause,
             action = actionRunCallback<PlayPauseAction>(),
-            size = 48.dp,
+            colors = colors,
+            size = PLAY_SIZE,
             prominent = true,
         )
         Spacer(GlanceModifier.width(12.dp))
-        ControlButton(R.drawable.ic_skip_next, "Next", np.canNext, actionRunCallback<NextAction>())
+        ControlButton(R.drawable.ic_skip_next, "Next", np.canNext, actionRunCallback<NextAction>(), colors)
     }
 }
 
-/** Disabled controls stay in place, drawn in the outline colour and not clickable. */
+/** Disabled controls stay in place, dimmed and not clickable. */
 @Composable
 private fun ControlButton(
     icon: Int,
     description: String,
     enabled: Boolean,
     action: Action,
+    colors: WidgetColors,
     size: Dp = 40.dp,
     prominent: Boolean = false,
 ) {
-    val colors = GlanceTheme.colors
-    val tint: ColorProvider = when {
-        !enabled -> colors.outline
-        prominent -> colors.onPrimary
-        else -> colors.onSurface
+    val tint = when {
+        prominent && enabled -> colors.playIcon
+        enabled -> colors.control
+        else -> colors.controlDisabled
     }
     var modifier = GlanceModifier.size(size).cornerRadius(size / 2)
-    if (prominent) modifier = modifier.background(if (enabled) colors.primary else colors.surfaceVariant)
+    if (prominent) modifier = modifier.background(if (enabled) colors.play else colors.playDisabled)
     if (enabled) modifier = modifier.clickable(action)
 
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -185,31 +254,24 @@ private fun ControlButton(
 
 /** No media session at all: Deezer mark, "Not playing", one button that opens Deezer. */
 @Composable
-private fun IdleLayout() {
+private fun IdleLayout(colors: WidgetColors) {
     val context = LocalContext.current
     val openDeezer = openAppAction(context, DEEZER_PACKAGE)
-    val deezerIcon = appIcon(context, DEEZER_PACKAGE)
+    val deezerIcon = AppIcons.get(context, DEEZER_PACKAGE)
     val side = coverSide()
 
     Row(GlanceModifier.fillMaxWidth().height(side), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            GlanceModifier.size(side).cornerRadius(COVER_RADIUS)
-                .background(GlanceTheme.colors.secondaryContainer),
+            GlanceModifier.size(side).cornerRadius(COVER_RADIUS).background(colors.placeholder),
             contentAlignment = Alignment.Center,
         ) {
-            if (deezerIcon != null) {
-                Image(ImageProvider(deezerIcon), "Deezer", GlanceModifier.size(48.dp))
-            }
+            if (deezerIcon != null) Image(ImageProvider(deezerIcon), "Deezer", GlanceModifier.size(48.dp))
         }
-        Spacer(GlanceModifier.width(12.dp))
+        Spacer(GlanceModifier.width(COVER_GAP))
         Column(GlanceModifier.defaultWeight()) {
             Text(
                 "Not playing",
-                style = TextStyle(
-                    color = GlanceTheme.colors.onSurface,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
+                style = TextStyle(color = colors.title, fontSize = TITLE_SP.sp, fontWeight = FontWeight.Medium),
             )
             if (openDeezer != null) {
                 Spacer(GlanceModifier.height(8.dp))
@@ -219,9 +281,9 @@ private fun IdleLayout() {
     }
 }
 
-/** Notification access off: the whole widget opens the setup screen. */
+/** Notification access off: the whole card opens the setup screen. */
 @Composable
-private fun NoAccessLayout() {
+private fun NoAccessLayout(colors: WidgetColors) {
     Column(
         modifier = GlanceModifier.fillMaxSize().clickable(actionStartActivity<SetupActivity>()),
         verticalAlignment = Alignment.CenterVertically,
@@ -229,16 +291,80 @@ private fun NoAccessLayout() {
     ) {
         Text(
             "Allow access",
-            style = TextStyle(
-                color = GlanceTheme.colors.onSurface,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Medium,
-            ),
+            style = TextStyle(color = colors.title, fontSize = TITLE_SP.sp, fontWeight = FontWeight.Medium),
         )
         Text(
             "Tap to turn on Notification access",
-            style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp),
+            style = TextStyle(color = colors.album, fontSize = ALBUM_SP.sp),
         )
+    }
+}
+
+/** Every colour the layouts use: from the cover, or Glance's dynamic (wallpaper) theme. */
+private class WidgetColors(
+    val background: ColorProvider,
+    val title: ColorProvider,
+    val artist: ColorProvider,
+    val album: ColorProvider,
+    val control: ColorProvider,
+    val controlDisabled: ColorProvider,
+    val play: ColorProvider,
+    val playIcon: ColorProvider,
+    val playDisabled: ColorProvider,
+    val progress: ColorProvider,
+    val progressTrack: ColorProvider,
+    val placeholder: ColorProvider,
+)
+
+@Composable
+private fun widgetColors(card: CardColors?): WidgetColors {
+    if (card == null) {
+        val t = GlanceTheme.colors
+        return WidgetColors(
+            background = t.widgetBackground,
+            title = t.onSurface,
+            artist = t.onSurfaceVariant,
+            album = t.onSurfaceVariant,
+            control = t.onSurface,
+            controlDisabled = t.outline,
+            play = t.primary,
+            playIcon = t.onPrimary,
+            playDisabled = t.surfaceVariant,
+            progress = t.primary,
+            progressTrack = t.surfaceVariant,
+            placeholder = t.secondaryContainer,
+        )
+    }
+    fun c(argb: Int) = ColorProvider(Color(argb))
+    val bg = card.background
+    return WidgetColors(
+        background = c(bg),
+        title = c(WHITE),
+        artist = c(card.accent),
+        album = c(card.secondaryText),
+        control = c(WHITE),
+        controlDisabled = c(blend(WHITE, bg, 0.38f)),
+        play = c(card.accent),
+        playIcon = c(card.onAccent),
+        playDisabled = c(blend(WHITE, bg, 0.15f)),
+        progress = c(card.accent),
+        progressTrack = c(blend(WHITE, bg, 0.2f)),
+        placeholder = c(blend(WHITE, bg, 0.12f)),
+    )
+}
+
+/** Player icons, cached per package: decoding a Drawable on every redraw adds up. */
+private object AppIcons {
+    private const val PX = 96
+    private val cache = mutableMapOf<String, Bitmap?>()
+
+    @Synchronized
+    fun get(context: Context, packageName: String): Bitmap? = cache.getOrPut(packageName) {
+        try {
+            context.packageManager.getApplicationIcon(packageName).toBitmap(PX, PX)
+        } catch (e: Exception) {
+            null
+        }
     }
 }
 
@@ -247,12 +373,6 @@ private fun openAppAction(context: Context, packageName: String): Action? =
     context.packageManager.getLaunchIntentForPackage(packageName)
         ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         ?.let { actionStartActivity(it) }
-
-private fun appIcon(context: Context, packageName: String) = try {
-    context.packageManager.getApplicationIcon(packageName).toBitmap(144, 144)
-} catch (e: Exception) {
-    null
-}
 
 private fun GlanceModifier.clickableIf(action: Action?): GlanceModifier =
     if (action != null) clickable(action) else this

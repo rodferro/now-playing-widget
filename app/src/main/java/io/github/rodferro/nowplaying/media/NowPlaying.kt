@@ -2,6 +2,7 @@ package io.github.rodferro.nowplaying.media
 
 import android.graphics.Bitmap
 import android.media.session.PlaybackState
+import io.github.rodferro.nowplaying.colors.CardColors
 
 /** What the widget shows. Built from the chosen media session, or one of the empty states. */
 data class NowPlaying(
@@ -18,6 +19,8 @@ data class NowPlaying(
     val durationMs: Long = 0,
     /** PlaybackState.actions bitmask, so disabled controls can be drawn disabled. */
     val actions: Long = 0,
+    /** Colours from the cover; null means dynamic (wallpaper) colour. */
+    val colors: CardColors? = null,
 ) {
     enum class Status { NO_ACCESS, IDLE, ACTIVE }
 

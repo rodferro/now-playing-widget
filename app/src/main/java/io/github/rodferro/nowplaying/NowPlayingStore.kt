@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.core.content.edit
+import io.github.rodferro.nowplaying.colors.CardColors
 import io.github.rodferro.nowplaying.media.NowPlaying
 import io.github.rodferro.nowplaying.media.PlayState
 import java.io.File
@@ -32,6 +33,11 @@ class NowPlayingStore(context: Context) {
             positionUpdatedAt = prefs.getLong(K_POSITION_AT, 0),
             durationMs = prefs.getLong(K_DURATION, 0),
             actions = prefs.getLong(K_ACTIONS, 0),
+            colors = if (prefs.contains(K_BACKGROUND)) CardColors(
+                background = prefs.getInt(K_BACKGROUND, 0),
+                accent = prefs.getInt(K_ACCENT, 0),
+                onAccent = prefs.getInt(K_ON_ACCENT, 0),
+            ) else null,
         )
     }
 
@@ -47,6 +53,14 @@ class NowPlayingStore(context: Context) {
             putLong(K_POSITION_AT, np.positionUpdatedAt)
             putLong(K_DURATION, np.durationMs)
             putLong(K_ACTIONS, np.actions)
+            val colors = np.colors
+            if (colors != null) {
+                putInt(K_BACKGROUND, colors.background)
+                putInt(K_ACCENT, colors.accent)
+                putInt(K_ON_ACCENT, colors.onAccent)
+            } else {
+                remove(K_BACKGROUND); remove(K_ACCENT); remove(K_ON_ACCENT)
+            }
         }
         // Art only changes per track; skip the PNG write on pause/play updates.
         if (np.art !== savedArt) {
@@ -67,5 +81,8 @@ class NowPlayingStore(context: Context) {
         const val K_POSITION_AT = "position_at"
         const val K_DURATION = "duration"
         const val K_ACTIONS = "actions"
+        const val K_BACKGROUND = "color_background"
+        const val K_ACCENT = "color_accent"
+        const val K_ON_ACCENT = "color_on_accent"
     }
 }

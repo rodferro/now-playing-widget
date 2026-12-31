@@ -1,6 +1,7 @@
 package io.github.rodferro.nowplaying
 
 import android.app.Application
+import android.content.res.Configuration
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
@@ -38,6 +39,12 @@ class NowPlayingApp : Application() {
                 NowPlayingWidget().updateAll(this@NowPlayingApp)
             }
         }
+    }
+
+    /** The layout reads the font scale, so a font size change needs a redraw. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        scope.launch { NowPlayingWidget().updateAll(this@NowPlayingApp) }
     }
 
     /**
