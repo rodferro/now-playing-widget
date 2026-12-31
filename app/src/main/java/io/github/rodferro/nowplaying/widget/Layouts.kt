@@ -3,6 +3,9 @@ package io.github.rodferro.nowplaying.widget
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.util.TypedValue
+import android.widget.RemoteViews
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -21,6 +24,7 @@ import androidx.glance.Visibility
 import androidx.glance.action.Action
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
@@ -159,23 +163,51 @@ private fun TrackText(np: NowPlaying, plan: TextPlan, colors: WidgetColors, modi
     Column(modifier) {
         // Title and app icon share the first line; the title keeps room so it never runs under it.
         Box(GlanceModifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
-            Text(
+            PlainText(
                 text = np.title.orEmpty(),
+                sizeSp = TITLE_SP,
+                color = colors.title,
                 maxLines = plan.titleLines,
+                medium = true,
                 modifier = GlanceModifier.fillMaxWidth().padding(end = if (icon != null) TITLE_ICON_ROOM else 0.dp),
-                style = TextStyle(color = colors.title, fontSize = TITLE_SP.sp, fontWeight = FontWeight.Medium),
             )
             if (icon != null) {
                 Image(ImageProvider(icon), contentDescription = app.label, modifier = GlanceModifier.size(APP_ICON))
             }
         }
         if (plan.showArtist && !np.artist.isNullOrEmpty()) {
-            Text(np.artist, maxLines = 1, style = TextStyle(color = colors.artist, fontSize = ARTIST_SP.sp))
+            PlainText(np.artist, ARTIST_SP, colors.artist, maxLines = 1)
         }
         if (plan.showAlbum && !np.album.isNullOrEmpty()) {
-            Text(np.album, maxLines = 1, style = TextStyle(color = colors.album, fontSize = ALBUM_SP.sp))
+            PlainText(np.album, ALBUM_SP, colors.album, maxLines = 1)
         }
     }
+}
+
+/**
+ * A TextView from XML with hyphenation off, so long words never break mid-word with a hyphen.
+ * Glance's Text has no hyphenation setting. Ellipsizes at the end of [maxLines].
+ */
+@Composable
+private fun PlainText(
+    text: String,
+    sizeSp: Float,
+    color: ColorProvider,
+    maxLines: Int,
+    medium: Boolean = false,
+    modifier: GlanceModifier = GlanceModifier.fillMaxWidth(),
+) {
+    val context = LocalContext.current
+    val views = RemoteViews(
+        context.packageName,
+        if (medium) R.layout.widget_text_title else R.layout.widget_text_body,
+    ).apply {
+        setTextViewText(R.id.text, text)
+        setTextViewTextSize(R.id.text, TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        setTextColor(R.id.text, color.getColor(context).toArgb())
+        setInt(R.id.text, "setMaxLines", maxLines)
+    }
+    AndroidRemoteViews(views, modifier)
 }
 
 @Composable
