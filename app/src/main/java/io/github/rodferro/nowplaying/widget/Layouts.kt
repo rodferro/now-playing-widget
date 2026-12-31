@@ -86,7 +86,10 @@ private val IDLE_APP_ICON = 64.dp
 
 @Composable
 fun NowPlayingContent(np: NowPlaying) {
+    val context = LocalContext.current
     val colors = widgetColors(if (np.status == NowPlaying.Status.ACTIVE) np.colors else null)
+    // Idle: the whole card, padding included, is one button that opens Deezer.
+    val openDeezer = if (np.status == NowPlaying.Status.IDLE) openAppAction(context, DEEZER_PACKAGE) else null
     // Outer box: transparent inset. Inner box: the card.
     Box(
         GlanceModifier.fillMaxSize()
@@ -98,6 +101,10 @@ fun NowPlayingContent(np: NowPlaying) {
                 .appWidgetBackground()
                 .background(colors.background)
                 .cornerRadius(android.R.dimen.system_app_widget_background_radius)
+                .let { card ->
+                    if (openDeezer == null) card
+                    else card.clickable(openDeezer).semantics { contentDescription = "Open Deezer" }
+                }
                 .padding(CARD_PADDING),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -290,17 +297,11 @@ private fun ControlButton(
     }
 }
 
-/** No media session: Deezer's icon, centred; the whole card opens Deezer. */
+/** No media session: Deezer's icon, centred, no text. The card itself is the button (see [NowPlayingContent]). */
 @Composable
 private fun IdleLayout() {
-    val context = LocalContext.current
-    val openDeezer = openAppAction(context, DEEZER_PACKAGE)
-    val deezer = AppIcons.get(context, DEEZER_PACKAGE)
-    var modifier = GlanceModifier.fillMaxSize()
-    if (openDeezer != null) {
-        modifier = modifier.clickable(openDeezer).semantics { contentDescription = "Open ${deezer?.label ?: "Deezer"}" }
-    }
-    Box(modifier, contentAlignment = Alignment.Center) {
+    val deezer = AppIcons.get(LocalContext.current, DEEZER_PACKAGE)
+    Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         if (deezer != null) {
             Image(ImageProvider(deezer.icon), contentDescription = null, modifier = GlanceModifier.size(IDLE_APP_ICON))
         }
