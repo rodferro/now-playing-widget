@@ -1,0 +1,80 @@
+# Now Playing widget
+
+A Home screen widget for Android that shows what's playing and lets you control it. Built for Deezer first, it falls back to any other music or audio app that's playing.
+
+It reads playback through Android's media session APIs, so it needs no account, API key or network access.
+
+## Features
+
+- **Now playing:** cover art, title, artist and album, with a progress bar.
+- **Controls:** previous, play/pause and next, for Deezer or whichever player is active.
+- **Picks the right player:** Deezer first. If Deezer isn't playing, the widget shows any other app that is. When everything pauses, it stays on the last player you used.
+- **Colors from the cover:** the card takes the cover's dominant color, darkened so the text stays readable, plus a matching accent for the play button and progress bar.
+- **App icon:** the playing app's icon sits in the top-right corner, and a tap on the cover or title opens that app.
+- **Fits in with One UI:** a 4x2 widget inset so its edges line up with Samsung's own widgets.
+- **Remembers the last track:** after a restart, the widget keeps showing it instead of going blank.
+- **Accessible:** TalkBack labels on every control.
+
+## Requirements
+
+- Android 12 (API 31) or later
+- Notification access for the app. This is how Android lets an app see other apps' media sessions.
+
+Tested on a Galaxy S25+ and a Galaxy S25 with One UI 9.0.
+
+## Setup
+
+1. Install the app and open **Now Playing**.
+2. Tap **Open settings** and turn on Notification access for Now Playing.
+   - If the toggle is greyed out, the APK was sideloaded. Go to **Settings → Apps → Now Playing → ⋮ → Allow restricted settings**, then try again.
+3. Long-press the Home screen, tap **Widgets**, and add the **Now Playing** widget.
+4. Play something in Deezer.
+
+## Building
+
+The project uses Kotlin, Jetpack Glance and Gradle (Kotlin DSL).
+
+```sh
+./gradlew assembleDebug        # build
+./gradlew installDebug         # install on a connected device
+./gradlew testDebugUnitTest    # unit tests
+```
+
+Or open the project in Android Studio and run the `app` configuration.
+
+## How it works
+
+```
+Deezer / other player ──MediaSession──▶ NotificationListenerService
+                                              │ SessionSelector picks a session
+                                              ▼
+                                     NowPlayingRepository (StateFlow, saved)
+                                              │
+                                              ▼
+                                     Glance widget (4x2)
+                                              │ tap
+                                              ▼
+                          MediaController.transportControls ──▶ player
+```
+
+- **`media/`**: `SessionListenerService` holds the media sessions. `SessionSelector` picks which session to show, and `NowPlaying` is the state model.
+- **`widget/`**: the Glance widget, its receiver, the control actions and the layout.
+- **`setup/`**: the screen that requests Notification access and shows its status.
+- **`colors/`**: `CardColors` derives the card, accent and text colors from the cover.
+
+## Status
+
+| Milestone | What | Status |
+| --- | --- | --- |
+| M1 | Session watcher and setup screen | Done |
+| M2 | 4x2 widget with controls | Done |
+| M3 | Album line, progress bar, app icon, cover colors, insets | Done |
+| M4 | Polish: rebind on disconnect, launcher icon, widget preview | Done |
+
+**Known issue:** sometimes, after closing the playing app, the widget keeps its last track. It's being investigated.
+
+## Limitations
+
+- **No like button:** Deezer's media session doesn't expose a usable like action.
+- **Static progress bar:** it updates when playback changes, not every second.
+- **Inset tuned for the S25+:** on phones with other screen zoom settings, the card can sit slightly inside the neighboring widgets.
