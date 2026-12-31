@@ -73,10 +73,13 @@ class SessionListenerService : NotificationListenerService() {
         requestRebind(component)
         // With access still on the rebind lands almost at once. If it hasn't after a second,
         // access is gone: the system's own access check lags the unbind by ~10 s, so don't wait for it.
+        val app = applicationContext
         handler.postDelayed({
             if (!connected) {
                 Log.i(TAG, "Still disconnected after rebind request: showing No access")
                 NowPlayingRepository.update(NowPlaying.NoAccess)
+                // A slow or dropped rebind with access still on: keep asking for a while.
+                retryRebind(app, 0)
             }
         }, REBIND_GRACE_MS)
         super.onListenerDisconnected()
@@ -266,8 +269,32 @@ class SessionListenerService : NotificationListenerService() {
         private const val REBIND_GRACE_MS = 1_000L
         private const val IDLE_KEY = "idle"
 
+        /** Delays between rebind retries while the system still reports access. */
+        private val RETRY_DELAYS_MS = longArrayOf(5_000, 15_000, 60_000, 300_000)
+        private val mainHandler = Handler(Looper.getMainLooper())
+
         /** Shared across service instances: a rebind creates a new one. */
         @Volatile var connected = false
             private set
+
+        /**
+         * Asks the system to bind the listener if access is on but it isn't connected, for
+         * example after the process was killed and restarted by a widget update.
+         */
+        fun ensureBound(context: Context, reason: String) {
+            if (connected || !hasNotificationAccess(context)) return
+            Log.i(TAG, "Listener not connected ($reason): requesting rebind")
+            NotificationListenerService.requestRebind(ComponentName(context, SessionListenerService::class.java))
+        }
+
+        private fun retryRebind(context: Context, attempt: Int) {
+            if (attempt >= RETRY_DELAYS_MS.size) return
+            mainHandler.postDelayed({
+                if (connected || !hasNotificationAccess(context)) return@postDelayed
+                Log.i(TAG, "Rebind retry ${attempt + 1}")
+                NotificationListenerService.requestRebind(ComponentName(context, SessionListenerService::class.java))
+                retryRebind(context, attempt + 1)
+            }, RETRY_DELAYS_MS[attempt])
+        }
     }
 }

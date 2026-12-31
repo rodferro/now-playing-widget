@@ -3,4 +3,6 @@
     <string name="app_name">Now Playing</string>
     <string name="listener_label">Now Playing widget</string>
     <string name="widget_description">What Deezer is playing, with controls</string>
+    <string name="preview_title" translatable="false">Song title</string>
+    <string name="preview_artist" translatable="false">Artist</string>
 </resources>

@@ -31,6 +31,11 @@ class NowPlayingApp : Application() {
         }
 
         watchAccess()
+        // The system normally binds the listener on its own; if it hasn't shortly after the
+        // process starts, ask for it.
+        Handler(Looper.getMainLooper()).postDelayed({
+            SessionListenerService.ensureBound(this, "app start")
+        }, START_BIND_CHECK_MS)
 
         // Every change: save it, then redraw every placed widget.
         scope.launch {
@@ -71,5 +76,6 @@ class NowPlayingApp : Application() {
     private companion object {
         /** Settings.Secure.ENABLED_NOTIFICATION_LISTENERS, which is hidden from the SDK. */
         const val ENABLED_LISTENERS = "enabled_notification_listeners"
+        const val START_BIND_CHECK_MS = 3_000L
     }
 }
