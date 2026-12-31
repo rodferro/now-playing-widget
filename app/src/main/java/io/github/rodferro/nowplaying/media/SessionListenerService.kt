@@ -1,0 +1,184 @@
+package io.github.rodferro.nowplaying.media
+
+import android.content.ComponentName
+import android.content.Context
+import android.graphics.Bitmap
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
+import android.service.notification.NotificationListenerService
+import android.util.Log
+import io.github.rodferro.nowplaying.NowPlayingRepository
+
+/**
+ * The app's long-lived anchor. Notification access lets it read every active media session;
+ * it watches all of them (so a non-Deezer player starting to play can win the selection) and
+ * publishes the chosen one to [NowPlayingRepository].
+ */
+class SessionListenerService : NotificationListenerService() {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var sessionManager: MediaSessionManager
+    private val component by lazy { ComponentName(this, SessionListenerService::class.java) }
+
+    /** Callbacks currently registered, one per watched session (matched by sessionToken). */
+    private val watched = mutableMapOf<MediaController, MediaController.Callback>()
+    private var lastLoggedKey: String? = null
+
+    /** Last cover from metadata and its downscaled copy, so the art keeps its identity between updates. */
+    private var artSource: Bitmap? = null
+    private var artScaled: Bitmap? = null
+
+    private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
+        watch(controllers.orEmpty())
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        connected = true
+        Log.i(TAG, "Listener connected")
+        sessionManager = getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+        try {
+            sessionManager.addOnActiveSessionsChangedListener(sessionsChanged, component, handler)
+            watch(sessionManager.getActiveSessions(component))
+        } catch (e: SecurityException) {
+            Log.w(TAG, "No notification access", e)
+            NowPlayingRepository.update(NowPlaying.NoAccess)
+        }
+    }
+
+    override fun onListenerDisconnected() {
+        Log.i(TAG, "Listener disconnected, requesting rebind")
+        connected = false
+        teardown()
+        requestRebind(component)
+        // With access still on the rebind lands almost at once. If it hasn't after a second,
+        // access is gone: the system's own access check lags the unbind by ~10 s, so don't wait for it.
+        handler.postDelayed({
+            if (!connected) {
+                Log.i(TAG, "Still disconnected after rebind request: showing No access")
+                NowPlayingRepository.update(NowPlaying.NoAccess)
+            }
+        }, REBIND_GRACE_MS)
+        super.onListenerDisconnected()
+    }
+
+    override fun onDestroy() {
+        teardown()
+        super.onDestroy()
+    }
+
+    private fun teardown() {
+        if (::sessionManager.isInitialized) {
+            sessionManager.removeOnActiveSessionsChangedListener(sessionsChanged)
+        }
+        watched.forEach { (controller, callback) -> controller.unregisterCallback(callback) }
+        watched.clear()
+    }
+
+    /** Re-syncs callbacks with the current session list, then re-selects. */
+    private fun watch(controllers: List<MediaController>) {
+        val current = controllers.associateBy { it.sessionToken }
+        // Drop sessions that went away.
+        watched.keys.filter { it.sessionToken !in current }.forEach { gone ->
+            watched.remove(gone)?.let { gone.unregisterCallback(it) }
+        }
+        // Add new ones.
+        val known = watched.keys.map { it.sessionToken }.toSet()
+        controllers.filter { it.sessionToken !in known }.forEach { controller ->
+            val callback = object : MediaController.Callback() {
+                override fun onMetadataChanged(metadata: MediaMetadata?) = refresh()
+                override fun onPlaybackStateChanged(state: PlaybackState?) = refresh()
+                override fun onSessionDestroyed() = refresh()
+            }
+            controller.registerCallback(callback, handler)
+            watched[controller] = callback
+        }
+        refresh(controllers)
+    }
+
+    private fun refresh() {
+        try {
+            refresh(sessionManager.getActiveSessions(component))
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Access revoked", e)
+            teardown()
+            NowPlayingRepository.update(NowPlaying.NoAccess)
+        }
+    }
+
+    private fun refresh(controllers: List<MediaController>) {
+        val chosen = selectSession(
+            controllers,
+            packageOf = { it.packageName },
+            isPlaying = { mapPlayState(it.playbackState?.state) == PlayState.PLAYING },
+        )
+        if (chosen == null) {
+            NowPlayingRepository.update(NowPlaying.Idle)
+            return
+        }
+        logTrack(chosen)
+        NowPlayingRepository.update(chosen.toNowPlaying())
+    }
+
+    private fun MediaController.toNowPlaying(): NowPlaying {
+        val md = metadata
+        val ps = playbackState
+        return NowPlaying(
+            status = NowPlaying.Status.ACTIVE,
+            packageName = packageName,
+            title = md?.getString(MediaMetadata.METADATA_KEY_TITLE)
+                ?: md?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE),
+            artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+                ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST),
+            album = md?.getString(MediaMetadata.METADATA_KEY_ALBUM),
+            art = md?.art(),
+            playState = mapPlayState(ps?.state),
+            positionMs = ps?.position ?: 0,
+            positionUpdatedAt = ps?.lastPositionUpdateTime ?: 0,
+            durationMs = md?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0,
+            actions = ps?.actions ?: 0,
+        )
+    }
+
+    /** Cover downscaled to what the widget draws, so the RemoteViews bitmap limit is never hit. */
+    private fun MediaMetadata.art(): Bitmap? {
+        val source = getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: getBitmap(MediaMetadata.METADATA_KEY_ART)
+        if (source !== artSource) {
+            artSource = source
+            artScaled = source?.downscaled(MAX_ART_PX)
+        }
+        return artScaled
+    }
+
+    private fun Bitmap.downscaled(maxPx: Int): Bitmap {
+        val longest = maxOf(width, height)
+        if (longest <= maxPx) return this
+        val scale = maxPx.toFloat() / longest
+        return Bitmap.createScaledBitmap(this, (width * scale).toInt(), (height * scale).toInt(), true)
+    }
+
+    /** One line per track change. Filter with: adb logcat -s NowPlaying */
+    private fun logTrack(c: MediaController) {
+        val title = c.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
+        val key = "${c.packageName}|$title"
+        if (key == lastLoggedKey) return
+        lastLoggedKey = key
+        Log.i(TAG, "Now showing package=${c.packageName} title=$title state=${c.playbackState?.state} " +
+            "actions=0x${java.lang.Long.toHexString(c.playbackState?.actions ?: 0)}")
+    }
+
+    companion object {
+        private const val TAG = "NowPlaying"
+        private const val MAX_ART_PX = 512
+        private const val REBIND_GRACE_MS = 1_000L
+
+        /** Shared across service instances: a rebind creates a new one. */
+        @Volatile var connected = false
+            private set
+    }
+}
