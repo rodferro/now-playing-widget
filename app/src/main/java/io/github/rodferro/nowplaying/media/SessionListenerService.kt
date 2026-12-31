@@ -42,7 +42,7 @@ class SessionListenerService : NotificationListenerService() {
     private var artSource: Bitmap? = null
     private var artScaled: Bitmap? = null
     /** Colours for [artScaled]; until a new cover's are ready, the previous track's stay. */
-    private var artColors: CardColors? = null
+    private var artColors: CardColors? = NowPlayingRepository.state.value.colors
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->

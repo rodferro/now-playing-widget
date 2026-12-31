@@ -6,9 +6,9 @@ import kotlin.math.pow
 
 /** Card colours taken from the cover. ARGB ints; plain Kotlin so it's unit-testable. */
 data class CardColors(
-    /** Muted swatch, darkened until white and secondary text reach [MIN_TEXT_CONTRAST]. */
+    /** Dominant colour, darkened until white and secondary text reach [MIN_TEXT_CONTRAST]. */
     val background: Int,
-    /** Vibrant or light swatch, lightened until it reaches [MIN_TEXT_CONTRAST] on [background]. */
+    /** Vibrant swatch near the dominant hue, else the dominant lightened; 4.5:1 on [background]. */
     val accent: Int,
     /** Icon colour on the accent (play button): black or white, whichever contrasts more. */
     val onAccent: Int,
@@ -32,19 +32,67 @@ const val BLACK = 0xFF000000.toInt()
 const val MIN_TEXT_CONTRAST = 4.5
 /** Album line and other secondary text: white at this opacity over the card. */
 const val SECONDARY_ALPHA = 0.78f
+/** The vibrant swatch is used as the accent only within this many degrees of the dominant hue. */
+const val MAX_ACCENT_HUE_DISTANCE = 30f
+/** Below this chroma (0..1) a colour is treated as grey: it has no meaningful hue. */
+private const val MIN_CHROMA_FOR_HUE = 0.08f
+/** How far towards white the dominant colour goes when it becomes the accent. */
+private const val ACCENT_LIGHTEN = 0.5f
 
 /**
- * Background: a muted swatch (muted, dark muted, light muted, then dominant).
- * Accent: a vibrant or light swatch (vibrant, light vibrant, light muted), else the background,
- * which the contrast step then lightens. null when the cover gave no swatch at all, so the
- * widget falls back to dynamic colour.
+ * Palette picks muted and vibrant swatches by saturation, not by area, so on a mostly sepia
+ * cover with a green logo the muted swatch is the logo. The dominant colour is what covers
+ * most of the image, so it leads.
+ *
+ * Background: the dominant colour, darkened for white text. Without one: muted, dark muted,
+ * light muted.
+ * Accent: the vibrant swatch if its hue is within 30° of the dominant colour's, otherwise the
+ * dominant colour lightened. Without a dominant colour: vibrant, light vibrant, light muted,
+ * else the base. Then lightened until it reaches 4.5:1 on the background (above the 3:1 a
+ * button needs, because it also colours the artist line).
+ * null when the cover gave no swatch at all, so the widget falls back to dynamic colour.
  */
 fun cardColorsFrom(s: Swatches): CardColors? {
-    val base = s.muted ?: s.darkMuted ?: s.lightMuted ?: s.dominant ?: return null
+    val dominant = s.dominant
+    val base = dominant ?: s.muted ?: s.darkMuted ?: s.lightMuted ?: return null
     val background = darkenForWhiteText(base)
-    val accent = lightenUntilContrast(s.vibrant ?: s.lightVibrant ?: s.lightMuted ?: base, background)
+    val accentSource = if (dominant != null) {
+        s.vibrant?.takeIf { huesMatch(it, dominant) } ?: blend(WHITE, dominant, ACCENT_LIGHTEN)
+    } else {
+        s.vibrant ?: s.lightVibrant ?: s.lightMuted ?: base
+    }
+    val accent = lightenUntilContrast(accentSource, background)
     val onAccent = if (contrast(WHITE, accent) >= contrast(BLACK, accent)) WHITE else BLACK
     return CardColors(background, accent, onAccent)
+}
+
+/** True when both colours have a hue and the hues are within [MAX_ACCENT_HUE_DISTANCE]. */
+fun huesMatch(a: Int, b: Int): Boolean {
+    val ha = hue(a) ?: return false
+    val hb = hue(b) ?: return false
+    return hueDistance(ha, hb) <= MAX_ACCENT_HUE_DISTANCE
+}
+
+/** HSV hue in degrees (0..360), or null for greys, whose hue means nothing. */
+fun hue(color: Int): Float? {
+    val r = red(color) / 255f
+    val g = green(color) / 255f
+    val b = blue(color) / 255f
+    val max = maxOf(r, g, b)
+    val chroma = max - minOf(r, g, b)
+    if (chroma < MIN_CHROMA_FOR_HUE) return null
+    val h = when (max) {
+        r -> ((g - b) / chroma).mod(6f)
+        g -> (b - r) / chroma + 2f
+        else -> (r - g) / chroma + 4f
+    }
+    return h * 60f
+}
+
+/** Shortest distance between two hues on the colour wheel, 0..180. */
+fun hueDistance(a: Float, b: Float): Float {
+    val d = kotlin.math.abs(a - b).mod(360f)
+    return if (d > 180f) 360f - d else d
 }
 
 /** Blends towards black in small steps until white and secondary text both reach 4.5:1. */

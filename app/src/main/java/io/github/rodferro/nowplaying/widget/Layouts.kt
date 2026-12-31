@@ -44,6 +44,8 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import androidx.glance.visibility
 import io.github.rodferro.nowplaying.R
 import io.github.rodferro.nowplaying.colors.CardColors
@@ -152,7 +154,8 @@ private fun ActiveLayout(np: NowPlaying, colors: WidgetColors) {
 @Composable
 private fun TrackText(np: NowPlaying, plan: TextPlan, colors: WidgetColors, modifier: GlanceModifier) {
     val context = LocalContext.current
-    val icon = np.packageName?.let { AppIcons.get(context, it) }
+    val app = np.packageName?.let { AppIcons.get(context, it) }
+    val icon = app?.icon
     Column(modifier) {
         // Title and app icon share the first line; the title keeps room so it never runs under it.
         Box(GlanceModifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
@@ -163,7 +166,7 @@ private fun TrackText(np: NowPlaying, plan: TextPlan, colors: WidgetColors, modi
                 style = TextStyle(color = colors.title, fontSize = TITLE_SP.sp, fontWeight = FontWeight.Medium),
             )
             if (icon != null) {
-                Image(ImageProvider(icon), contentDescription = null, modifier = GlanceModifier.size(APP_ICON))
+                Image(ImageProvider(icon), contentDescription = app.label, modifier = GlanceModifier.size(APP_ICON))
             }
         }
         if (plan.showArtist && !np.artist.isNullOrEmpty()) {
@@ -180,7 +183,8 @@ private fun Cover(np: NowPlaying, side: Dp, colors: WidgetColors, modifier: Glan
     val base = modifier.size(side).cornerRadius(COVER_RADIUS)
     val art = np.art
     if (art != null) {
-        Image(ImageProvider(art), "Cover art", contentScale = ContentScale.Crop, modifier = base)
+        val description = np.album?.takeIf { it.isNotBlank() }?.let { "Cover art, $it" } ?: "Cover art"
+        Image(ImageProvider(art), description, contentScale = ContentScale.Crop, modifier = base)
     } else {
         Box(base.background(colors.placeholder)) {}
     }
@@ -238,14 +242,16 @@ private fun ControlButton(
         enabled -> colors.control
         else -> colors.controlDisabled
     }
+    // The description sits on the tappable box, so TalkBack reads each button once.
     var modifier = GlanceModifier.size(size).cornerRadius(size / 2)
+        .semantics { contentDescription = description }
     if (prominent) modifier = modifier.background(if (enabled) colors.play else colors.playDisabled)
     if (enabled) modifier = modifier.clickable(action)
 
     Box(modifier, contentAlignment = Alignment.Center) {
         Image(
             provider = ImageProvider(icon),
-            contentDescription = description,
+            contentDescription = null,
             colorFilter = ColorFilter.tint(tint),
             modifier = GlanceModifier.size(if (prominent) 28.dp else 26.dp),
         )
@@ -257,7 +263,7 @@ private fun ControlButton(
 private fun IdleLayout(colors: WidgetColors) {
     val context = LocalContext.current
     val openDeezer = openAppAction(context, DEEZER_PACKAGE)
-    val deezerIcon = AppIcons.get(context, DEEZER_PACKAGE)
+    val deezer = AppIcons.get(context, DEEZER_PACKAGE)
     val side = coverSide()
 
     Row(GlanceModifier.fillMaxWidth().height(side), verticalAlignment = Alignment.CenterVertically) {
@@ -265,7 +271,7 @@ private fun IdleLayout(colors: WidgetColors) {
             GlanceModifier.size(side).cornerRadius(COVER_RADIUS).background(colors.placeholder),
             contentAlignment = Alignment.Center,
         ) {
-            if (deezerIcon != null) Image(ImageProvider(deezerIcon), "Deezer", GlanceModifier.size(48.dp))
+            if (deezer != null) Image(ImageProvider(deezer.icon), deezer.label, GlanceModifier.size(48.dp))
         }
         Spacer(GlanceModifier.width(COVER_GAP))
         Column(GlanceModifier.defaultWeight()) {
@@ -353,15 +359,21 @@ private fun widgetColors(card: CardColors?): WidgetColors {
     )
 }
 
-/** Player icons, cached per package: decoding a Drawable on every redraw adds up. */
+private class AppInfo(val icon: Bitmap, val label: String)
+
+/** Player icons and names, cached per package: decoding a Drawable on every redraw adds up. */
 private object AppIcons {
     private const val PX = 96
-    private val cache = mutableMapOf<String, Bitmap?>()
+    private val cache = mutableMapOf<String, AppInfo?>()
 
     @Synchronized
-    fun get(context: Context, packageName: String): Bitmap? = cache.getOrPut(packageName) {
+    fun get(context: Context, packageName: String): AppInfo? = cache.getOrPut(packageName) {
         try {
-            context.packageManager.getApplicationIcon(packageName).toBitmap(PX, PX)
+            val pm = context.packageManager
+            AppInfo(
+                icon = pm.getApplicationIcon(packageName).toBitmap(PX, PX),
+                label = pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString(),
+            )
         } catch (e: Exception) {
             null
         }
