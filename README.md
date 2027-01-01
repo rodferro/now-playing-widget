@@ -32,9 +32,11 @@ Tested on a Galaxy S25+ and a Galaxy S25 with One UI 9.0.
 1. Install the app and open **Now Playing**.
 2. Tap **Open settings** and turn on Notification access for Now Playing.
    - If the toggle is greyed out, the APK was sideloaded. Go to **Settings → Apps → Now Playing → ⋮ → Allow restricted settings**, then try again.
-3. Long-press the Home screen, tap **Widgets**, and add the **Now Playing** widget.
-4. Play something in Deezer.
-5. If the card's edges don't line up with your other widgets, adjust the inset sliders on the Now Playing setup screen.
+3. Tap **Open battery settings** and set battery use to **Unrestricted**. Without it, Samsung phones can pause the app in the background and the widget lags behind the music.
+   - On Samsung, also add Now Playing to **Settings → Battery → Background usage limits → Never auto sleeping apps**, if it's listed there.
+4. Long-press the Home screen, tap **Widgets**, and add the **Now Playing** widget.
+5. Play something in Deezer.
+6. If the card's edges don't line up with your other widgets, adjust the inset sliders on the Now Playing setup screen.
 
 ## Building
 
@@ -89,7 +91,7 @@ Deezer / other player ──MediaSession──▶ NotificationListenerService
 
 - **No like button:** Deezer's media session doesn't expose a usable like action.
 - **Inset set by hand:** the card's edges don't line up with the neighboring widgets by themselves. On a new phone or after a grid or zoom change, adjust the inset sliders. Calibrated values: S25+ 14 × 27 dp, S25 8 × 19 dp.
-- **Late close notices:** after a player is closed, the widget can very occasionally keep its last track for a few seconds. Android reports the closed session late, and the app can't detect it sooner.
+- **Samsung's battery freezer:** on One UI, the app can be paused in the background, and the widget then keeps an old track until the app next wakes up. Setting the app's battery use to Unrestricted (setup step 3) prevents this.
 
 ## License
 

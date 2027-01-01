@@ -1,7 +1,10 @@
 package io.github.rodferro.nowplaying.setup
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -54,6 +57,7 @@ import java.util.Locale
 class SetupActivity : ComponentActivity() {
 
     private val hasAccess = mutableStateOf(false)
+    private val unrestricted = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,13 +68,16 @@ class SetupActivity : ComponentActivity() {
             else dynamicLightColorScheme(context)
             MaterialTheme(colorScheme = scheme) {
                 val access by hasAccess
+                val battery by unrestricted
                 val nowPlaying by NowPlayingRepository.state.collectAsStateWithLifecycle()
                 SetupScreen(
                     hasAccess = access,
+                    unrestricted = battery,
                     nowPlaying = nowPlaying,
                     onOpenSettings = {
                         startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                     },
+                    onOpenBattery = ::openBatterySettings,
                 )
             }
         }
@@ -79,11 +86,33 @@ class SetupActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         hasAccess.value = hasNotificationAccess(this)
+        unrestricted.value = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+    }
+
+    /** The app's own battery page where the system has one (One UI does), else App info. */
+    private fun openBatterySettings() {
+        val pkg = Uri.fromParts("package", packageName, null)
+        try {
+            startActivity(Intent(ACTION_APP_BATTERY).setData(pkg))
+        } catch (e: ActivityNotFoundException) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
+        }
+    }
+
+    private companion object {
+        /** Not in the public SDK, but handled by AOSP Settings and One UI. */
+        const val ACTION_APP_BATTERY = "android.settings.VIEW_ADVANCED_POWER_USAGE_DETAIL"
     }
 }
 
 @Composable
-private fun SetupScreen(hasAccess: Boolean, nowPlaying: NowPlaying, onOpenSettings: () -> Unit) {
+private fun SetupScreen(
+    hasAccess: Boolean,
+    unrestricted: Boolean,
+    nowPlaying: NowPlaying,
+    onOpenSettings: () -> Unit,
+    onOpenBattery: () -> Unit,
+) {
     Scaffold { padding ->
         Column(
             modifier = Modifier
@@ -119,9 +148,42 @@ private fun SetupScreen(hasAccess: Boolean, nowPlaying: NowPlaying, onOpenSettin
                 }
             }
 
+            BatteryCard(unrestricted, onOpenBattery)
+
             InsetCard()
 
             DebugCard(nowPlaying)
+        }
+    }
+}
+
+/**
+ * Battery: Unrestricted keeps Samsung's app freezer from pausing the app in the background, which
+ * can otherwise leave the widget showing an old track until the app next wakes up.
+ */
+@Composable
+private fun BatteryCard(unrestricted: Boolean, onOpenBattery: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                if (unrestricted) "Battery: Unrestricted" else "Battery: Optimized",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                if (unrestricted) "The widget updates right away, even while you're in another app."
+                else "Set battery use to Unrestricted. Otherwise the phone can pause the app in the " +
+                    "background and the widget may lag behind the music.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Button(onClick = onOpenBattery) {
+                Text(if (unrestricted) "Battery settings" else "Open battery settings")
+            }
+            Text(
+                "On Samsung, also add Now Playing to Battery → Background usage limits → " +
+                    "Never auto sleeping apps, if it's listed there.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
