@@ -208,7 +208,8 @@ private fun PlainText(
         setTextColor(R.id.text, color.getColor(context).toArgb())
         setInt(R.id.text, "setMaxLines", maxLines)
     }
-    AndroidRemoteViews(views, modifier)
+    // Own Box: in a Column, whatever follows a bare AndroidRemoteViews sibling is not drawn.
+    Box(modifier) { AndroidRemoteViews(views, GlanceModifier.fillMaxWidth()) }
 }
 
 @Composable
