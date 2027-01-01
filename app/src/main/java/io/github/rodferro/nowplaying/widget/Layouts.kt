@@ -214,13 +214,25 @@ private fun PlainText(
 
 @Composable
 private fun Cover(np: NowPlaying, side: Dp, colors: WidgetColors, modifier: GlanceModifier) {
-    val base = modifier.size(side).cornerRadius(COVER_RADIUS)
     val art = np.art
     if (art != null) {
         val description = np.album?.takeIf { it.isNotBlank() }?.let { "Cover art, $it" } ?: "Cover art"
-        Image(ImageProvider(art), description, contentScale = ContentScale.Crop, modifier = base)
+        val fit = fitCover(art.width, art.height, side.value)
+        if (fit.width == fit.height) {
+            Image(ImageProvider(art), description, contentScale = ContentScale.Crop,
+                modifier = modifier.size(side).cornerRadius(COVER_RADIUS))
+        } else {
+            // Wide or tall art: drawn whole, centred in the square slot, with the card around it.
+            Box(modifier.size(side), contentAlignment = Alignment.Center) {
+                Image(
+                    ImageProvider(art), description,
+                    contentScale = ContentScale.Fit,
+                    modifier = GlanceModifier.width(fit.width.dp).height(fit.height.dp).cornerRadius(COVER_RADIUS),
+                )
+            }
+        }
     } else {
-        Box(base.background(colors.placeholder)) {}
+        Box(modifier.size(side).cornerRadius(COVER_RADIUS).background(colors.placeholder)) {}
     }
 }
 

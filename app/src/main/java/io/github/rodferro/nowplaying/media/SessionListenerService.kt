@@ -229,7 +229,7 @@ class SessionListenerService : NotificationListenerService() {
             ?: getBitmap(MediaMetadata.METADATA_KEY_ART)
         if (!sameCover(source, artSource)) {
             artSource = source
-            val scaled = source?.downscaled(MAX_ART_PX)
+            val scaled = source?.trimmed()?.downscaled(MAX_ART_PX)
             artScaled = scaled
             if (scaled == null) artColors = null else computeColors(scaled)
         }
@@ -262,6 +262,15 @@ class SessionListenerService : NotificationListenerService() {
 
     private fun sameCover(a: Bitmap?, b: Bitmap?): Boolean =
         a === b || (a != null && b != null && a.sameAs(b))
+
+    /** Without fully transparent edge rows and columns (see [visibleBounds]). */
+    private fun Bitmap.trimmed(): Bitmap {
+        if (!hasAlpha()) return this
+        val px = IntArray(width * height).also { getPixels(it, 0, width, 0, 0, width, height) }
+        val b = visibleBounds(px, width, height) ?: return this
+        if (b.left == 0 && b.top == 0 && b.right == width && b.bottom == height) return this
+        return Bitmap.createBitmap(this, b.left, b.top, b.right - b.left, b.bottom - b.top)
+    }
 
     private fun Bitmap.downscaled(maxPx: Int): Bitmap {
         val longest = maxOf(width, height)
