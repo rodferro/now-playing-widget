@@ -6,10 +6,10 @@ It reads playback through Android's media session APIs, so it needs no account, 
 
 ## Features
 
-- **Now playing:** cover art, title, artist and album, with a progress bar.
+- **Now playing:** cover art, title, artist and album.
 - **Controls:** previous, play/pause and next, for Deezer or whichever player is active.
 - **Picks the right player:** Deezer first. If Deezer isn't playing, the widget shows any other app that is. When everything pauses, it stays on the last player you used.
-- **Colors from the cover:** the card takes the cover's dominant color, darkened so the text stays readable, plus a matching accent for the play button and progress bar.
+- **Colors from the cover:** the card takes the cover's dominant color, darkened so the text stays readable, plus a matching accent for the play button.
 - **App icon:** the playing app's icon sits in the top-right corner, and a tap on the cover or title opens that app.
 - **When nothing plays:** just Deezer's icon in the middle of the card; a tap opens Deezer.
 - **Fits in with One UI:** a 4x2 widget whose card lines up with Samsung's own widgets. The inset is adjustable per phone on the setup screen.
@@ -78,7 +78,7 @@ Deezer / other player ──MediaSession──▶ NotificationListenerService
 | --- | --- | --- |
 | M1 | Session watcher and setup screen | Done |
 | M2 | 4x2 widget with controls | Done |
-| M3 | Album line, progress bar, app icon, cover colors, insets | Done |
+| M3 | Album line, app icon, cover colors, insets | Done |
 | M4 | Polish: rebind on disconnect, launcher icon, widget preview | In progress |
 
 **Known issue:** sometimes, after closing the playing app, the widget keeps its last track. It's being investigated.
@@ -86,7 +86,6 @@ Deezer / other player ──MediaSession──▶ NotificationListenerService
 ## Limitations
 
 - **No like button:** Deezer's media session doesn't expose a usable like action.
-- **Static progress bar:** it updates when playback changes, not every second.
 - **Inset set by hand:** the card's edges don't line up with the neighboring widgets by themselves. On a new phone or after a grid or zoom change, adjust the inset sliders. Calibrated values: S25+ 14 × 27 dp, S25 8 × 19 dp.
 
 ## License

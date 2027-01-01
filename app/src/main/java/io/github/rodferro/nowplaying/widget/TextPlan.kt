@@ -29,7 +29,7 @@ private const val LINE_HEIGHT_PER_SIZE = 1.35f
 private const val CHAR_WIDTH_PER_SIZE = 0.62f
 
 /**
- * [availableDp] is the height above the progress bar and controls, [titleWidthDp] the width the
+ * [availableDp] is the height above the controls, [titleWidthDp] the width the
  * title can use, [sizes] the rendered text sizes.
  * The title may always use 2 lines (with ellipsis); room is reserved for the lines it is likely
  * to need. Then drops, in order: the album line, the artist.

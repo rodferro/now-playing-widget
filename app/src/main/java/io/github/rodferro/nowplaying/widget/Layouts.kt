@@ -20,12 +20,10 @@ import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
-import androidx.glance.Visibility
 import androidx.glance.action.Action
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.AndroidRemoteViews
-import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
@@ -50,7 +48,6 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import androidx.glance.semantics.contentDescription
 import androidx.glance.semantics.semantics
-import androidx.glance.visibility
 import io.github.rodferro.nowplaying.R
 import io.github.rodferro.nowplaying.colors.CardColors
 import io.github.rodferro.nowplaying.colors.WHITE
@@ -79,8 +76,8 @@ private val APP_ICON = 24.dp
 /** End padding the title keeps so it never runs under the app icon. */
 private val TITLE_ICON_ROOM = APP_ICON + 8.dp
 private val PLAY_SIZE = 48.dp
-private val PROGRESS_HEIGHT = 4.dp
-private val PROGRESS_GAP = 8.dp
+/** Space between the text and the controls. */
+private val CONTROLS_GAP = 8.dp
 private val IDLE_APP_ICON = 64.dp
 
 @Composable
@@ -133,7 +130,7 @@ private fun coverSide(): Dp {
 
 /**
  * Playing, paused or buffering. Cover at the start; beside it title (with the app icon at its
- * end), artist, album, then progress and controls. Title top = cover top, controls bottom =
+ * end), artist, album, then the controls. Title top = cover top, controls bottom =
  * cover bottom.
  */
 @Composable
@@ -142,7 +139,7 @@ private fun ActiveLayout(np: NowPlaying, colors: WidgetColors) {
     val open = np.packageName?.let { openAppAction(context, it) }
     val side = coverSide()
     val plan = planText(
-        availableDp = (side - PLAY_SIZE - PROGRESS_HEIGHT - PROGRESS_GAP * 2).value,
+        availableDp = (side - PLAY_SIZE - CONTROLS_GAP).value,
         sizes = TextSizes.forFontScale(context.resources.configuration.fontScale),
         title = np.title.orEmpty(),
         titleWidthDp = (contentWidth() - side - COVER_GAP - TITLE_ICON_ROOM).value,
@@ -153,9 +150,7 @@ private fun ActiveLayout(np: NowPlaying, colors: WidgetColors) {
         Spacer(GlanceModifier.width(COVER_GAP))
         Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
             TrackText(np, plan, colors, GlanceModifier.fillMaxWidth().defaultWeight().clickableIf(open))
-            Spacer(GlanceModifier.height(PROGRESS_GAP))
-            Progress(np, colors)
-            Spacer(GlanceModifier.height(PROGRESS_GAP))
+            Spacer(GlanceModifier.height(CONTROLS_GAP))
             Controls(np, colors)
         }
     }
@@ -226,18 +221,6 @@ private fun Cover(np: NowPlaying, side: Dp, colors: WidgetColors, modifier: Glan
     } else {
         Box(base.background(colors.placeholder)) {}
     }
-}
-
-/**
- * Thin rounded bar as wide as the text column. It doesn't tick: it moves on each playback
- * state change. Invisible (space kept) when the player reports no duration.
- */
-@Composable
-private fun Progress(np: NowPlaying, colors: WidgetColors) {
-    val progress = if (np.durationMs > 0) (np.positionMs.toFloat() / np.durationMs).coerceIn(0f, 1f) else 0f
-    var modifier = GlanceModifier.fillMaxWidth().height(PROGRESS_HEIGHT).cornerRadius(PROGRESS_HEIGHT / 2)
-    if (np.durationMs <= 0) modifier = modifier.visibility(Visibility.Invisible)
-    LinearProgressIndicator(progress, modifier, color = colors.progress, backgroundColor = colors.progressTrack)
 }
 
 @Composable
@@ -337,8 +320,6 @@ private class WidgetColors(
     val play: ColorProvider,
     val playIcon: ColorProvider,
     val playDisabled: ColorProvider,
-    val progress: ColorProvider,
-    val progressTrack: ColorProvider,
     val placeholder: ColorProvider,
 )
 
@@ -356,8 +337,6 @@ private fun widgetColors(card: CardColors?): WidgetColors {
             play = t.primary,
             playIcon = t.onPrimary,
             playDisabled = t.surfaceVariant,
-            progress = t.primary,
-            progressTrack = t.surfaceVariant,
             placeholder = t.secondaryContainer,
         )
     }
@@ -373,8 +352,6 @@ private fun widgetColors(card: CardColors?): WidgetColors {
         play = c(card.accent),
         playIcon = c(card.onAccent),
         playDisabled = c(blend(WHITE, bg, 0.15f)),
-        progress = c(card.accent),
-        progressTrack = c(blend(WHITE, bg, 0.2f)),
         placeholder = c(blend(WHITE, bg, 0.12f)),
     )
 }
