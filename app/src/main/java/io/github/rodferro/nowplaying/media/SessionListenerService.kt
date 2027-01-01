@@ -1,7 +1,9 @@
 package io.github.rodferro.nowplaying.media
 
+import android.content.ComponentCallbacks
 import android.content.ComponentName
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaController
@@ -11,11 +13,15 @@ import android.os.Handler
 import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.util.Log
+import androidx.glance.appwidget.updateAll
 import androidx.palette.graphics.Palette
 import io.github.rodferro.nowplaying.NowPlayingRepository
 import io.github.rodferro.nowplaying.colors.CardColors
 import io.github.rodferro.nowplaying.colors.Swatches
 import io.github.rodferro.nowplaying.colors.cardColorsFrom
+import io.github.rodferro.nowplaying.widget.DisplayConfig
+import io.github.rodferro.nowplaying.widget.DisplayKey
+import io.github.rodferro.nowplaying.widget.NowPlayingWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -54,6 +60,28 @@ class SessionListenerService : NotificationListenerService() {
         watch(controllers.orEmpty())
     }
 
+    /** Font size, dark mode or language changed: redraw once. The layout depends on all three. */
+    private var displayKey: DisplayKey? = null
+    private val configCallbacks = object : ComponentCallbacks {
+        override fun onConfigurationChanged(newConfig: Configuration) {
+            val key = DisplayKey.of(newConfig)
+            if (key == displayKey) return
+            Log.i(TAG, "Display changed ($displayKey -> $key): redrawing")
+            displayKey = key
+            DisplayConfig.changed()
+            scope.launch { NowPlayingWidget().updateAll(applicationContext) }
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun onLowMemory() = Unit
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        displayKey = DisplayKey.of(applicationContext.resources.configuration)
+        applicationContext.registerComponentCallbacks(configCallbacks)
+    }
+
     override fun onListenerConnected() {
         super.onListenerConnected()
         connected = true
@@ -90,6 +118,7 @@ class SessionListenerService : NotificationListenerService() {
     }
 
     override fun onDestroy() {
+        applicationContext.unregisterComponentCallbacks(configCallbacks)
         scope.cancel()
         teardown()
         super.onDestroy()

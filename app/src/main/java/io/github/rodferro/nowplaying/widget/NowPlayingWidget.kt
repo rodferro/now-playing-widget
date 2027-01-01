@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.glance.GlanceId
 import androidx.glance.GlanceTheme
 import androidx.glance.appwidget.GlanceAppWidget
@@ -30,9 +31,13 @@ class NowPlayingWidget : GlanceAppWidget() {
             // No access check here: the system's lags a grant or revoke by seconds, and a
             // redraw during that window would stick. The listener keeps the state right.
             val nowPlaying by NowPlayingRepository.state.collectAsState()
-            CompositionLocalProvider(LocalCardInset provides inset) {
-                GlanceTheme {
-                    NowPlayingContent(nowPlaying)
+            // A new generation (font size, dark mode, language) recomposes everything.
+            val display by DisplayConfig.generation.collectAsState()
+            key(display) {
+                CompositionLocalProvider(LocalCardInset provides inset) {
+                    GlanceTheme {
+                        NowPlayingContent(nowPlaying)
+                    }
                 }
             }
         }
