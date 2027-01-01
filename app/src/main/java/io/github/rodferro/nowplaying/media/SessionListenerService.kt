@@ -38,7 +38,11 @@ class SessionListenerService : NotificationListenerService() {
     private val watched = mutableMapOf<MediaController, MediaController.Callback>()
     private var lastLoggedKey: String? = null
 
-    /** Last cover from metadata and its downscaled copy, so the art keeps its identity between updates. */
+    /**
+     * Last cover from metadata and its downscaled copy, so the art keeps its identity between
+     * updates. Each metadata read returns a new Bitmap, so covers are compared by pixels: an
+     * identity check made every colour pass republish a "new" cover, in an endless loop.
+     */
     private var artSource: Bitmap? = null
     private var artScaled: Bitmap? = null
     /** Colours for [artScaled]; until a new cover's are ready, the previous track's stay. */
@@ -194,7 +198,7 @@ class SessionListenerService : NotificationListenerService() {
     private fun MediaMetadata.art(): Bitmap? {
         val source = getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: getBitmap(MediaMetadata.METADATA_KEY_ART)
-        if (source !== artSource) {
+        if (!sameCover(source, artSource)) {
             artSource = source
             val scaled = source?.downscaled(MAX_ART_PX)
             artScaled = scaled
@@ -226,6 +230,9 @@ class SessionListenerService : NotificationListenerService() {
             }
         }
     }
+
+    private fun sameCover(a: Bitmap?, b: Bitmap?): Boolean =
+        a === b || (a != null && b != null && a.sameAs(b))
 
     private fun Bitmap.downscaled(maxPx: Int): Bitmap {
         val longest = maxOf(width, height)
