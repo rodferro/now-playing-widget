@@ -4,6 +4,10 @@ A Home screen widget for Android that shows what's playing and lets you control 
 
 It reads playback through Android's media session APIs, so it needs no account, API key or network access.
 
+| Deezer | Spotify | YouTube Music |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/widget-deezer.png" alt="Now Playing widget with Deezer" width="280"> | <img src="docs/screenshots/widget-spotify.png" alt="Now Playing widget with Spotify" width="280"> | <img src="docs/screenshots/widget-youtube-music.png" alt="Now Playing widget with YouTube Music" width="280"> |
+
 ## Features
 
 - **Now playing:** cover art, title, artist and album.
