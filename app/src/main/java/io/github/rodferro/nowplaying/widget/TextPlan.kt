@@ -29,6 +29,12 @@ private const val LINE_HEIGHT_PER_SIZE = 1.35f
 private const val CHAR_WIDTH_PER_SIZE = 0.62f
 
 /**
+ * Extra room allowed beyond [availableDp]. The line height above is a little generous, so the
+ * estimate ran ~3 dp short at 2x: "Night Life" on the S25+ lost its artist line with room to spare.
+ */
+private const val FIT_SLACK_DP = 4f
+
+/**
  * [availableDp] is the height above the controls, [titleWidthDp] the width the
  * title can use, [sizes] the rendered text sizes.
  * The title may always use 2 lines (with ellipsis); room is reserved for the lines it is likely
@@ -45,9 +51,10 @@ fun planText(
     val titleHeight = titleLinesNeeded * sizes.titleDp * LINE_HEIGHT_PER_SIZE
     val artist = sizes.artistDp * LINE_HEIGHT_PER_SIZE
     val album = sizes.albumDp * LINE_HEIGHT_PER_SIZE
+    val room = availableDp + FIT_SLACK_DP
     return when {
-        titleHeight + artist + album <= availableDp -> TextPlan(TITLE_LINES, showArtist = true, showAlbum = true)
-        titleHeight + artist <= availableDp -> TextPlan(TITLE_LINES, showArtist = true, showAlbum = false)
+        titleHeight + artist + album <= room -> TextPlan(TITLE_LINES, showArtist = true, showAlbum = true)
+        titleHeight + artist <= room -> TextPlan(TITLE_LINES, showArtist = true, showAlbum = false)
         else -> TextPlan(TITLE_LINES, showArtist = false, showAlbum = false)
     }
 }

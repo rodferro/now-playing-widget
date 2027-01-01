@@ -19,15 +19,20 @@ class TextPlanTest {
     @Test fun `S25+ at default font shows everything`() =
         assertEquals(TextPlan(2, true, true), planText(s25PlusText))
 
-    @Test fun `S25+ at 2x keeps both title lines and drops the rest`() =
-        assertEquals(TextPlan(2, false, false), planText(s25PlusText, twoX))
+    @Test fun `S25+ at 2x keeps both title lines and the artist, drops the album`() =
+        assertEquals(TextPlan(2, true, false), planText(s25PlusText, twoX))
 
     // Seen on the S25 at 2x: "One Woman" wrapped to 2 lines, so there's no room for the artist.
     @Test fun `S25 at 2x, a title that wraps leaves no room for the artist`() =
         assertEquals(TextPlan(2, false, false), planText(s25Text, twoX, title = "One Woman", titleWidthDp = 187f))
 
+    // S25+ title width: 369.7 - 184.9 - 12 - 32 = 141dp. The estimate takes "Night Life" as
+    // 2 lines at 2x (132.3dp with the artist, 129dp of room); the slack keeps the artist.
+    @Test fun `S25+ at 2x, Night Life keeps its artist`() =
+        assertEquals(TextPlan(2, true, false), planText(s25PlusText, twoX, title = "Night Life", titleWidthDp = 141f))
+
     @Test fun `album goes first`() {
-        val room = lines(TITLE_SP, TITLE_SP, ARTIST_SP) + 1f
+        val room = lines(TITLE_SP, TITLE_SP, ARTIST_SP) + 1f - 4f
         assertEquals(TextPlan(2, true, false), planText(room))
     }
 
@@ -42,6 +47,9 @@ class TextPlanTest {
             TextPlan(2, true, true),
             planText(s25Text, title = "Green-Tinted Sixties Mind (2021 Remastered)", titleWidthDp = 187f),
         )
+
+    @Test fun `more than the slack over drops the artist`() =
+        assertEquals(TextPlan(2, false, false), planText(lines(TITLE_SP, TITLE_SP, ARTIST_SP) - 4.5f))
 
     @Test fun `title always keeps 2 lines`() =
         assertEquals(TextPlan(2, false, false), planText(10f))
