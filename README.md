@@ -81,12 +81,11 @@ Deezer / other player ──MediaSession──▶ NotificationListenerService
 | M3 | Album line, app icon, cover colors, insets | Done |
 | M4 | Polish: rebind on disconnect, launcher icon, widget preview | In progress |
 
-**Known issue:** sometimes, after closing the playing app, the widget keeps its last track. It's being investigated.
-
 ## Limitations
 
 - **No like button:** Deezer's media session doesn't expose a usable like action.
 - **Inset set by hand:** the card's edges don't line up with the neighboring widgets by themselves. On a new phone or after a grid or zoom change, adjust the inset sliders. Calibrated values: S25+ 14 × 27 dp, S25 8 × 19 dp.
+- **Late close notices:** after a player is closed, the widget can very occasionally keep its last track for a few seconds. Android reports the closed session late, and the app can't detect it sooner.
 
 ## License
 
